@@ -29,7 +29,7 @@ Your main hub. Check your monthly totals at a glance, filter by past months, and
 Adding and categorizing purchases takes literally two seconds. 
 | **Add Expense Form** | **Category Selection** |
 | :---: | :---: |
-| ![Category Preview](screenshots/category.png) | ![Spending Category Preview](screenshots/spending%2520category.png) |
+| ![Category Preview](screenshots/category.png) | ![Spending Category Preview](screenshots/spending%20category.png) |
 
 ### 📂 History & Data Export
 Need to pull your data into Excel or Google Sheets? Just hit the export button and grab your CSV file instantly.
@@ -42,28 +42,3 @@ Prefer a clean, bright look? Hit the theme toggle in the navbar to switch over t
 | **Light Mode Interface** |
 | :---: |
 | ![Lightmode Preview](screenshots/lightmode.png) |
-
----
-
-## ✨ What's under the hood?
-*   **Bento Dashboard:** Real-time summary cards and interactive doughnut/bar charts.
-*   **Anomaly Detection:** Flags weird or unusually large transactions.
-*   **CSV Exports:** Download your logs with a single click.
-*   **Theme Switcher:** Fully responsive dark/light mode states.
-
----
-
-## 🛠️ Tech Stack
-*   **Frontend:** HTML5, CSS3 (Glassmorphism design system), Vanilla JS, Chart.js
-*   **Backend:** Python, FastAPI, SQLite, Uvicorn, Passlib, PyJWT
-
----
-
-## 🚀 Running it locally
-
-Want to test it out on your machine? Here is how to spin it up:
-
-### 1. Clone the repo
-```bash
-git clone [https://github.com/nidhimandhani14_/breadboard.git](https://github.com/nidhimandhani14_/breadboard.git)
-cd breadboard
