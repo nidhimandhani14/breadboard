@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Breadboard - Login</title>
+  <style>
+    /* ───────────────────────────────────────── */
+    /* VIBRANT NEON CSS VARIABLES (THEMING)      */
+    /* ───────────────────────────────────────── */
+    :root {
+      --bg-body: #09090b; 
+      --bg-card: #18181b; 
+      --bg-input: #27272a;
+      --text-main: #f4f4f5;
+      --text-muted: #a1a1aa;
+      --border-color: #3f3f46;
+      
+      --accent-color: #8b5cf6; 
+      --brand-gradient: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+      --brand-glow: rgba(236, 72, 153, 0.4);
+      
+      --danger: #f43f5e;
+      --danger-bg: rgba(244, 63, 94, 0.15);
+      
+      --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg-body);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .auth-container {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 28px;
+      padding: 40px;
+      box-shadow: var(--card-shadow);
+      text-align: center;
+    }
+
+    .auth-brand {
+      font-size: 2.2rem;
+      font-weight: 900;
+      letter-spacing: -1px;
+      margin-bottom: 6px;
+    }
+
+    .text-glow {
+      background: var(--brand-gradient);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .auth-tagline {
+      font-size: 1.05rem;
+      font-weight: 600;
+      font-style: italic;
+      color: var(--text-muted);
+      margin-bottom: 30px;
+    }
+
+    .money-green {
+      color: #10b981;
+    }
+
+    .auth-tabs {
+      display: flex;
+      background: var(--bg-input);
+      border-radius: 16px;
+      padding: 6px;
+      margin-bottom: 30px;
+      border: 1px solid var(--border-color);
+    }
+
+    .auth-tab {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-weight: 700;
+      padding: 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      font-size: 0.95rem;
+    }
+
+    .auth-tab.active {
+      background: var(--brand-gradient);
+      color: white;
+      box-shadow: 0 4px 15px var(--brand-glow);
+    }
+
+    .auth-form {
+      display: none;
+      text-align: left;
+    }
+
+    .auth-form.active {
+      display: block;
+    }
+
+    .input-group {
+      margin-bottom: 20px;
+    }
+
+    .input-group label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .input-field {
+      width: 100%;
+      padding: 16px 20px;
+      background: var(--bg-input);
+      border: 2px solid transparent;
+      border-radius: 14px;
+      color: var(--text-main);
+      font-size: 1rem;
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.3s ease, background 0.3s ease;
+    }
+
+    .input-field:focus {
+      border-color: var(--accent-color);
+      background: var(--bg-card);
+    }
+
+    .btn-auth {
+      width: 100%;
+      padding: 16px;
+      background: var(--brand-gradient);
+      color: white;
+      border: none;
+      border-radius: 14px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 4px 20px var(--brand-glow);
+      margin-top: 10px;
+    }
+
+    .btn-auth:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 25px var(--brand-glow);
+    }
+
+    .error-msg {
+      color: var(--danger);
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 15px;
+      text-align: center;
+    }
+
+    .success-msg {
+      color: #10b981;
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 15px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="auth-container">
+    
+    <!-- BRANDING -->
+    <div class="auth-brand">bread<span class="text-glow">board</span></div>
+    <p class="auth-tagline">Watch your bread rise. <span class="money-green">💸</span></p>
+
+    <!-- TABS -->
+    <div class="auth-tabs">
+      <button class="auth-tab active" onclick="switchTab('login')">Login</button>
+      <button class="auth-tab" onclick="switchTab('signup')">Sign Up</button>
+    </div>
+
+    <!-- LOGIN FORM -->
+    <div id="loginForm" class="auth-form active">
+      <div class="input-group">
+        <label>Email</label>
+        <input type="email" id="loginEmail" placeholder="name@example.com" class="input-field" />
+      </div>
+
+      <div class="input-group">
+        <label>Password</label>
+        <input type="password" id="loginPassword" placeholder="••••••••" class="input-field" />
+      </div>
+
+      <p class="error-msg" id="loginError"></p>
+
+      <button class="btn-auth" onclick="login()">Login</button>
+    </div>
+
+    <!-- SIGNUP FORM -->
+    <div id="signupForm" class="auth-form">
+      <div class="input-group">
+        <label>Full Name</label>
+        <input type="text" id="signupName" placeholder="Nidhi" class="input-field" />
+      </div>
+
+      <div class="input-group">
+        <label>Email</label>
+        <input type="email" id="signupEmail" placeholder="name@example.com" class="input-field" />
+      </div>
+
+      <div class="input-group">
+        <label>Password (Min 6 chars)</label>
+        <input type="password" id="signupPassword" placeholder="••••••••" class="input-field" />
+      </div>
+
+      <p class="error-msg" id="signupError"></p>
+      <p class="success-msg" id="signupSuccess"></p>
+
+      <button class="btn-auth" onclick="signup()">Create Account</button>
+    </div>
+
+  </div>
+
+  <script src="auth.js"></script>
+</body>
+</html>

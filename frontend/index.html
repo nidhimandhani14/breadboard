@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Breadboard</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+  <div class="container">
+
+    <!-- FLOATING GLASS NAVBAR -->
+    <nav class="navbar">
+      <div class="nav-brand">bread<span class="text-glow">board</span></div>
+      
+      <div class="nav-right">
+        <span class="user-welcome" id="userName">Welcome, Nidhi</span>
+        <button class="btn-icon" id="themeToggle" onclick="toggleTheme()" title="Toggle Theme">☀️</button>
+        <button class="btn-logout" onclick="logout()">Logout</button>
+      </div>
+    </nav>
+
+    <!-- HERO SECTION -->
+    <div class="hero-section">
+      <h2 class="tagline">Watch your bread rise. <span class="money-green">💸</span></h2>
+    </div>
+
+    <!-- FILTERS -->
+    <div class="card filter-card">
+      <label for="monthFilter" class="filter-label">Filter by Month:</label>
+      <select id="monthFilter" class="input-select" onchange="loadExpenses()">
+        <option value="">All Months</option>
+      </select>
+      <button class="btn-secondary" onclick="document.getElementById('monthFilter').value=''; loadExpenses();">Clear Filter</button>
+    </div>
+
+    <!-- SUMMARY CARDS -->
+    <div class="summary-grid">
+      <div class="summary-card">
+        <div class="label">Total This Month</div>
+        <div class="value" id="totalAmount">₹0</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Transactions</div>
+        <div class="value" id="totalCount" style="color: var(--text-main);">0</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Top Category</div>
+        <div class="value" id="topCategory" style="font-size: 1.6rem; background: var(--brand-gradient); -webkit-background-clip: text;background-clip: text; -webkit-text-fill-color: transparent;">--</div>
+      </div>
+    </div>
+
+    <!-- ANOMALY ALERTS -->
+    <div id="anomalySection" style="display:none;" class="card anomaly-card">
+      <h2>⚠️ Sus Spending Detected</h2>
+      <p class="anomaly-subtitle">These transactions are way outside your normal vibe.</p>
+      <div id="anomalyList"></div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="charts-grid">
+      <div class="card chart-container">
+        <h2>Spending Breakdown</h2>
+        <canvas id="pieChart"></canvas>
+      </div>
+      <div class="card chart-container">
+        <h2>Daily Vibe</h2>
+        <canvas id="barChart"></canvas>
+      </div>
+    </div>
+
+    <!-- ADD EXPENSE FORM -->
+    <div class="card add-expense-card">
+      <h2>Drop a New Expense</h2>
+      <div class="form-grid">
+
+        <select id="category" class="input-select">
+          <option value="">Select Category</option>
+          <option value="Food">Food</option>
+          <option value="Transport">Transport</option>
+          <option value="Shopping">Shopping</option>
+          <option value="Entertainment">Entertainment</option>
+          <option value="Electronics">Electronics</option>
+          <option value="Health">Health</option>
+          <option value="Education">Education</option>
+          <option value="Other">Other</option>
+        </select>
+
+        <input type="number" id="amount" placeholder="Amount (₹)" min="0" class="input-field"/>
+        <input type="text" id="description" placeholder="What did you buy? (e.g. Netflix)" class="full-width input-field"/>
+        <input type="date" id="date" class="full-width input-field"/>
+        <button class="btn-add full-width" onclick="addExpense()">Add Expense</button>
+
+      </div>
+    </div>
+
+    <!-- EXPENSE TABLE -->
+    <div class="card">
+      <div class="table-header-row">
+        <h2>Transaction History</h2>
+        <div class="table-actions">
+          <input type="text" id="searchInput" class="input-field search-bar" placeholder="Search..." onkeyup="applySearchAndSort()" />
+          <button class="btn-secondary" onclick="exportToCSV()">Export CSV</button>
+        </div>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th onclick="sortTable('id')" title="Click to sort"># ↕</th>
+              <th onclick="sortTable('category')" title="Click to sort">Category ↕</th>
+              <th onclick="sortTable('description')" title="Click to sort">Description ↕</th>
+              <th onclick="sortTable('amount')" title="Click to sort">Amount ↕</th>
+              <th onclick="sortTable('date')" title="Click to sort">Date ↕</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="expenseTableBody">
+            <tr>
+              <td colspan="6" class="empty-state">No expenses yet. Start tracking.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- EDIT EXPENSE MODAL -->
+  <div id="editModal" class="modal-overlay">
+    <div class="card modal-content">
+      <h2>Edit Expense</h2>
+      <div class="form-grid">
+        <input type="hidden" id="editId" />
+        
+        <select id="editCategory" class="full-width input-select">
+          <option value="Food">Food</option>
+          <option value="Transport">Transport</option>
+          <option value="Shopping">Shopping</option>
+          <option value="Entertainment">Entertainment</option>
+          <option value="Electronics">Electronics</option>
+          <option value="Health">Health</option>
+          <option value="Education">Education</option>
+          <option value="Other">Other</option>
+        </select>
+
+        <input type="number" id="editAmount" placeholder="Amount (₹)" min="0" class="full-width input-field"/>
+        <input type="text" id="editDescription" placeholder="Description" class="full-width input-field"/>
+        <input type="date" id="editDate" class="full-width input-field"/>
+        
+        <div class="modal-actions">
+          <button class="btn-add" onclick="saveEditExpense()">Save Changes</button>
+          <button class="btn-secondary" onclick="closeEditModal()">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
