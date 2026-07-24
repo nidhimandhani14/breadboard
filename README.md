@@ -1,3 +1,7 @@
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-005571?logo=fastapi)
+![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite)
+
 # 🍞 Breadboard
 > *Watch your bread rise. 💸*
 
