@@ -33,7 +33,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlmodel import SQLModel
+from sqlmodel import Session, SQLModel
 
 import auth
 from database import engine
@@ -49,13 +49,18 @@ command.upgrade(ALEMBIC, "head")
 auth.pwd_context.update(bcrypt__rounds=4)
 
 
+def new_invite(days=7):
+    with Session(engine) as session:
+        return auth.create_invite(session, days)
+
+
 @pytest.fixture
 def client():
     """The app with an empty database and no remembered failed logins."""
     with engine.begin() as conn:
         for table in reversed(SQLModel.metadata.sorted_tables):
             conn.execute(table.delete())
-    auth._failed_logins.clear()
+    auth._failures.clear()
     with TestClient(app) as c:
         yield c
 
@@ -64,7 +69,8 @@ def client():
 def login(client):
     """login("a@x.com") creates that user and returns their auth headers."""
     def _login(email="nidhi@example.com"):
-        r = client.post("/signup", json={"name": "Test", "email": email, "password": PASSWORD})
+        r = client.post("/signup", json={"name": "Test", "email": email, "password": PASSWORD,
+                                         "invite_code": new_invite()})
         assert r.status_code == 200, r.text
         r = client.post("/login", data={"username": email, "password": PASSWORD})
         return {"Authorization": f"Bearer {r.json()['access_token']}"}

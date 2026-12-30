@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -5,10 +7,10 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlmodel import Session, func, select
+from sqlmodel import Session, func, select, update
 from config import SECRET_KEY
 from database import get_session
-from models import User
+from models import Invite, User
 
 # ─────────────────────────────────────────
 # CONFIGURATION
@@ -51,38 +53,78 @@ def find_user(session: Session, email: str) -> Optional[User]:
     return session.exec(select(User).where(func.lower(User.email) == email)).first()
 
 # ─────────────────────────────────────────
-# LOGIN RATE LIMIT
+# RATE LIMIT FOR LOGIN AND SIGNUP
 # ─────────────────────────────────────────
 
-MAX_FAILED_LOGINS    = 5
-LOGIN_WINDOW_SECONDS = 15 * 60
+MAX_FAILURES           = 5
+FAILURE_WINDOW_SECONDS = 15 * 60
 
 # (ip address, email) -> times of recent failed logins.
+# Signup uses the word "signup" in place of the email.
 # Kept in memory: enough for one server process, and resets on restart.
-_failed_logins: dict = {}
+_failures: dict = {}
 
-def check_login_allowed(ip: str, email: str):
-    """Raises 429 if this address has failed too often for this email."""
+def check_allowed(ip: str, email: str):
+    """Raises 429 if this address has failed too often."""
     now = time.monotonic()
     # Forget old failures, which also stops the dictionary growing forever
-    for key, times in list(_failed_logins.items()):
-        recent = [t for t in times if now - t < LOGIN_WINDOW_SECONDS]
+    for key, times in list(_failures.items()):
+        recent = [t for t in times if now - t < FAILURE_WINDOW_SECONDS]
         if recent:
-            _failed_logins[key] = recent
+            _failures[key] = recent
         else:
-            _failed_logins.pop(key, None)
+            _failures.pop(key, None)
 
-    if len(_failed_logins.get((ip, email.strip().lower()), [])) >= MAX_FAILED_LOGINS:
+    if len(_failures.get((ip, email.strip().lower()), [])) >= MAX_FAILURES:
         raise HTTPException(
             status_code=429,
-            detail="Too many failed logins. Please try again in 15 minutes.",
+            detail="Too many failed attempts. Please try again in 15 minutes.",
         )
 
-def record_failed_login(ip: str, email: str):
-    _failed_logins.setdefault((ip, email.strip().lower()), []).append(time.monotonic())
+def record_failure(ip: str, email: str):
+    _failures.setdefault((ip, email.strip().lower()), []).append(time.monotonic())
 
-def clear_failed_logins(ip: str, email: str):
-    _failed_logins.pop((ip, email.strip().lower()), None)
+def clear_failures(ip: str, email: str):
+    _failures.pop((ip, email.strip().lower()), None)
+
+# ─────────────────────────────────────────
+# INVITE CODES
+# ─────────────────────────────────────────
+
+CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I/L, which look alike
+
+def hash_token(value: str) -> str:
+    """For long random values only. Passwords need bcrypt, which is slow on purpose."""
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def _clean_code(code: str) -> str:
+    """Capitals, spaces and dashes don't matter when typing a code."""
+    return "".join(ch for ch in code.upper() if ch in CODE_LETTERS)
+
+def create_invite(session: Session, days: int = 7) -> str:
+    """Saves a new invite and returns its code, such as ABCD-EFGH-JKMN."""
+    code = "-".join("".join(secrets.choice(CODE_LETTERS) for _ in range(4)) for _ in range(3))
+    session.add(Invite(
+        code_hash  = hash_token(_clean_code(code)),
+        expires_at = datetime.now(timezone.utc) + timedelta(days=days),
+    ))
+    session.commit()
+    return code
+
+def use_invite(session: Session, code: str) -> bool:
+    """
+    Marks the code as used, if it is valid. Checking and marking happen in one
+    database step, so two people can't use the same code at the same moment.
+    The caller commits, so a signup that fails later doesn't waste the code.
+    """
+    now    = datetime.now(timezone.utc)
+    result = session.exec(
+        update(Invite)
+        .where(Invite.code_hash == hash_token(_clean_code(code)),
+               Invite.used_at.is_(None), Invite.expires_at > now)
+        .values(used_at=now)
+    )
+    return result.rowcount == 1
 
 # ─────────────────────────────────────────
 # JWT TOKEN UTILITIES

@@ -15,13 +15,14 @@ from config import ALLOWED_ORIGINS, FRONTEND_DIR
 from database import get_session
 from models import User, Expense, ExpenseInput, ExpenseOutput, SignupRequest
 from auth import (
-    check_login_allowed,
-    clear_failed_logins,
+    check_allowed,
+    clear_failures,
     create_access_token,
     find_user,
     get_current_user,
     hash_password,
-    record_failed_login,
+    record_failure,
+    use_invite,
     verify_password,
 )
 from ml import detect_anomalies
@@ -53,19 +54,29 @@ def readable_validation_error(request: Request, exc: RequestValidationError):
 # AUTH ROUTES
 # ─────────────────────────────────────────
 
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
 @app.post("/signup")
-def signup(request: SignupRequest, session: Session = Depends(get_session)):
+def signup(data: SignupRequest, request: Request, session: Session = Depends(get_session)):
     """
-    Registers a new user.
-    Checks if email already exists before creating account.
+    Registers a new user, who needs an invite code.
+    Five wrong codes block further tries for 15 minutes.
     """
-    if find_user(session, request.email):
+    ip = client_ip(request)
+    check_allowed(ip, "signup")
+    # Checked first, so people without a code can't find out who has an account
+    if not use_invite(session, data.invite_code):
+        record_failure(ip, "signup")
+        raise HTTPException(status_code=400, detail="This invite code is wrong, expired or already used.")
+
+    if find_user(session, data.email):
         raise HTTPException(status_code=400, detail="Email already registered.")
 
     user = User(
-        name     = request.name,
-        email    = request.email,
-        password = hash_password(request.password)
+        name     = data.name,
+        email    = data.email,
+        password = hash_password(data.password)
     )
     session.add(user)
     try:
@@ -86,15 +97,15 @@ def login(
     Frontend stores this token and sends it with every request.
     Five failed attempts block further tries for 15 minutes.
     """
-    ip = request.client.host if request.client else "unknown"
-    check_login_allowed(ip, form_data.username)
+    ip = client_ip(request)
+    check_allowed(ip, form_data.username)
 
     user = find_user(session, form_data.username)
     if not user or not verify_password(form_data.password, user.password):
-        record_failed_login(ip, form_data.username)
+        record_failure(ip, form_data.username)
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
-    clear_failed_logins(ip, form_data.username)
+    clear_failures(ip, form_data.username)
     token = create_access_token(data={"sub": user.email})
     return {
         "access_token": token,

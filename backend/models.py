@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Optional
 
 from pydantic import AfterValidator, BaseModel, StringConstraints, field_validator
 from pydantic import Field as Rule  # SQLModel has its own Field, for table columns
-from sqlalchemy import Index, func
+from sqlalchemy import DateTime, Index, func
 from sqlmodel import Field, SQLModel
 
 # ─────────────────────────────────────────
@@ -38,6 +38,16 @@ class Expense(SQLModel, table=True):
     description: str
     date:        dt.date
     user_id:     int = Field(foreign_key="user.id", index=True)  # links expense to user
+
+class Invite(SQLModel, table=True):
+    """
+    Lets one person sign up. Only a hash of the code is stored,
+    so reading the database doesn't reveal working codes.
+    """
+    id:         Optional[int] = Field(default=None, primary_key=True)
+    code_hash:  str = Field(unique=True, index=True)
+    expires_at: dt.datetime = Field(sa_type=DateTime(timezone=True))
+    used_at:    Optional[dt.datetime] = Field(default=None, sa_type=DateTime(timezone=True))
 
 # ─────────────────────────────────────────
 # REQUEST SCHEMAS (validated by Pydantic)
@@ -87,6 +97,7 @@ class SignupRequest(BaseModel):
     name:     Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), NoNul]
     email:    Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=254), NoNul]
     password: str = Rule(min_length=6)
+    invite_code: str = Rule(max_length=50)
 
     @field_validator("email")
     @classmethod
