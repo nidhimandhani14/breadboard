@@ -11,6 +11,35 @@ It comes packed with a slick neon-dark UI, monthly history filters, CSV exportin
 
 ---
 
+## 🚀 Run It Locally
+
+You need Python 3.13.
+
+```bash
+cd backend
+python -m venv venv
+venv\Scripts\activate          # Mac/Linux: source venv/bin/activate
+pip install -r requirements-dev.txt
+copy .env.example .env         # Mac/Linux: cp .env.example .env
+```
+
+Put a secret key in `.env` (the file tells you how to generate one), then start the app:
+
+```bash
+uvicorn main:app --reload
+```
+
+Open http://127.0.0.1:8000. The API docs are at http://127.0.0.1:8000/docs.
+
+**Tests**, from the project folder:
+
+```bash
+python -m pytest
+node --test tests/utils.test.js
+```
+
+---
+
 ## 📸 Sneak Peek
 
 ### 🔐 Authentication

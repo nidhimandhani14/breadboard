@@ -1,7 +1,8 @@
 from sqlmodel import create_engine, SQLModel, Session
 
+from config import DATABASE_URL
+
 # Single database engine shared across the entire app
-DATABASE_URL = "sqlite:///expenses.db"
 engine = create_engine(DATABASE_URL, echo=False)
 
 def create_db():

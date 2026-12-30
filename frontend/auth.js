@@ -1,5 +1,3 @@
-const API = "http://127.0.0.1:8000";
-
 // ─────────────────────────────────────────
 // TAB SWITCHING
 // ─────────────────────────────────────────
@@ -53,7 +51,7 @@ async function login() {
 
       window.location.href = "index.html";
     } else {
-      errorEl.textContent = "Invalid email or password.";
+      errorEl.textContent = await errorDetail(response, "Login failed. Please try again.");
     }
   } catch (err) {
     errorEl.textContent = "Could not connect to server. Make sure the backend is running.";
@@ -110,8 +108,7 @@ async function signup() {
 
       setTimeout(() => switchTab("login"), 1500);
     } else {
-      const data = await response.json();
-      errorEl.textContent = data.detail || "Signup failed. Please try again.";
+      errorEl.textContent = await errorDetail(response, "Signup failed. Please try again.");
     }
   } catch (err) {
     errorEl.textContent = "Could not connect to server. Make sure the backend is running.";
