@@ -1,0 +1,41 @@
+// Small helpers shared by index.html and auth.html.
+
+// The one place that holds the backend address
+const API = "http://127.0.0.1:8000";
+
+// Makes text safe to place inside HTML, so "<b>" is shown instead of being run
+function escapeHtml(value) {
+  const replacements = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return String(value).replace(/[&<>"']/g, (ch) => replacements[ch]);
+}
+
+// Wraps text for a CSV file. A quote inside the text must be doubled.
+// A leading = + - @ gets a ' in front, so Excel shows it instead of running it as a formula.
+function csvText(value) {
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+// YYYY-MM-DD in the user's own timezone. toISOString() would use UTC,
+// which is still "yesterday" in India until 5:30 AM.
+function localDateString(date = new Date()) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day   = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+// Reads the error text sent by the backend, or falls back to a general message
+async function errorDetail(response, fallback) {
+  try {
+    const data = await response.json();
+    return typeof data.detail === "string" ? data.detail : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+// Lets Node load this file in tests. Browsers skip it.
+if (typeof module !== "undefined") {
+  module.exports = { escapeHtml, csvText, localDateString };
+}

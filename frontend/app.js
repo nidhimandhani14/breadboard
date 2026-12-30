@@ -1,5 +1,3 @@
-const API = "http://127.0.0.1:8000";
-
 const categoryColors = {
   Food:          { bg: "rgba(236, 72, 153, 0.15)", color: "#ec4899" }, 
   Transport:     { bg: "rgba(6, 182, 212, 0.15)",  color: "#06b6d4" }, 
@@ -10,11 +8,6 @@ const categoryColors = {
   Education:     { bg: "rgba(59, 130, 246, 0.15)", color: "#3b82f6" }, 
   Other:         { bg: "rgba(161, 161, 170, 0.15)", color: "#a1a1aa" }, 
 };
-
-const chartColors = [
-  "#8b5cf6", "#ec4899", "#06b6d4", "#f59e0b", 
-  "#10b981", "#3b82f6", "#f43f5e", "#a1a1aa"
-];
 
 let pieChartInstance = null;
 let barChartInstance = null;
@@ -32,6 +25,24 @@ function authHeaders() {
     "Content-Type": "application/json",
     "Authorization": `Bearer ${localStorage.getItem("token")}`
   };
+}
+
+// Every request to the backend goes through here.
+// Returns null if the server can't be reached or the login has expired;
+// the user has already been told, so callers just stop.
+async function apiFetch(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(`${API}${path}`, { ...options, headers: authHeaders() });
+  } catch {
+    showToast("Could not reach the server. Please try again.", true);
+    return null;
+  }
+  if (response.status === 401) {
+    logout();
+    return null;
+  }
+  return response;
 }
 
 // ─────────────────────────────────────────
@@ -56,8 +67,7 @@ window.onload = () => {
 };
 
 function setDefaultDate() {
-  const today = new Date().toISOString().split("T")[0];
-  document.getElementById("date").value = today;
+  document.getElementById("date").value = localDateString();
 }
 
 // ─────────────────────────────────────────
@@ -163,11 +173,16 @@ async function addExpense() {
     return;
   }
 
-  const response = await fetch(`${API}/add-expense`, {
+  if (amount <= 0) {
+    showToast("Amount must be more than zero.", true);
+    return;
+  }
+
+  const response = await apiFetch("/add-expense", {
     method: "POST",
-    headers: authHeaders(),
     body: JSON.stringify({ category, amount, description, date }),
   });
+  if (!response) return;
 
   if (response.ok) {
     document.getElementById("amount").value = "";
@@ -175,10 +190,8 @@ async function addExpense() {
     showToast("Expense added successfully.");
     isDropdownPopulated = false; 
     loadExpenses();
-  } else if (response.status === 401) {
-    logout();
   } else {
-    showToast("Something went wrong!", true);
+    showToast(await errorDetail(response, "Something went wrong!"), true);
   }
 }
 
@@ -189,14 +202,10 @@ async function loadExpenses() {
   const monthPicker = document.getElementById("monthFilter");
   const monthValue = monthPicker ? monthPicker.value : "";
   
-  const url = monthValue ? `${API}/expenses?month=${monthValue}` : `${API}/expenses`;
-
-  const response = await fetch(url, {
-    headers: authHeaders()
-  });
-
-  if (response.status === 401) {
-    logout();
+  const response = await apiFetch(monthValue ? `/expenses?month=${monthValue}` : "/expenses");
+  if (!response) return;
+  if (!response.ok) {
+    showToast("Could not load expenses.", true);
     return;
   }
 
@@ -273,12 +282,12 @@ function renderTable(expensesToRender) {
         <td>${exp.id}</td>
         <td>
           <span class="category-badge" style="background:${c.bg};color:${c.color}">
-            ${exp.category}
+            ${escapeHtml(exp.category)}
           </span>
         </td>
-        <td>${exp.description}</td>
+        <td>${escapeHtml(exp.description)}</td>
         <td><strong>Rs.${exp.amount.toLocaleString()}</strong></td>
-        <td>${exp.date}</td>
+        <td>${escapeHtml(exp.date)}</td>
         <td>
           <button class="btn-logout" onclick="openEditModal(${exp.id})" style="padding: 4px 8px; font-size: 12px; margin-right: 4px;">Edit</button>
           <button class="btn-delete" onclick="deleteExpense(${exp.id})">Delete</button>
@@ -319,11 +328,16 @@ async function saveEditExpense() {
     return;
   }
 
-  const response = await fetch(`${API}/expense/${id}`, {
+  if (amount <= 0) {
+    showToast("Amount must be more than zero.", true);
+    return;
+  }
+
+  const response = await apiFetch(`/expense/${id}`, {
     method: "PUT",
-    headers: authHeaders(),
-    body: JSON.stringify({ category, amount, description, date, user_id: 0 }),
+    body: JSON.stringify({ category, amount, description, date }),
   });
+  if (!response) return;
 
   if (response.ok) {
     closeEditModal();
@@ -331,10 +345,8 @@ async function saveEditExpense() {
     isDropdownPopulated = false;
     document.getElementById("monthFilter").value = ""; 
     loadExpenses();
-  } else if (response.status === 401) {
-    logout();
   } else {
-    showToast("Could not update expense.", true);
+    showToast(await errorDetail(response, "Could not update expense."), true);
   }
 }
 
@@ -342,6 +354,13 @@ async function saveEditExpense() {
 // SUMMARY CARDS
 // ─────────────────────────────────────────
 function updateSummary(expenses) {
+  // Say which period the total covers
+  const monthPicker = document.getElementById("monthFilter");
+  const monthName   = monthPicker.selectedOptions[0]?.textContent;
+  document.getElementById("totalLabel").textContent = monthPicker.value
+    ? `Total for ${monthName} ${monthPicker.value.slice(0, 4)}`
+    : "All-Time Total";
+
   const total = expenses.reduce((sum, e) => sum + e.amount, 0);
   document.getElementById("totalAmount").textContent = `Rs.${total.toLocaleString()}`;
   document.getElementById("totalCount").textContent  = expenses.length;
@@ -381,7 +400,8 @@ function renderPieChart(expenses) {
       labels,
       datasets: [{
         data,
-        backgroundColor: chartColors.slice(0, labels.length),
+        // Same colours as the category badges in the table
+        backgroundColor: labels.map((l) => (categoryColors[l] || categoryColors["Other"]).color),
         borderWidth: 0,
       }]
     },
@@ -440,11 +460,8 @@ function renderBarChart(expenses) {
 // ANOMALY ALERTS
 // ─────────────────────────────────────────
 async function loadAnomalies(expenses) {
-  const response   = await fetch(`${API}/anomalies`, {
-    headers: authHeaders()
-  });
-
-  if (!response.ok) return;
+  const response = await apiFetch("/anomalies");
+  if (!response || !response.ok) return;
 
   const data       = await response.json();
   const flaggedIds = data.anomaly_ids;
@@ -452,23 +469,24 @@ async function loadAnomalies(expenses) {
   const section = document.getElementById("anomalySection");
   const list    = document.getElementById("anomalyList");
 
-  if (flaggedIds.length === 0) {
+  // Alerts cover all months, so keep only the ones in the month being viewed
+  const flaggedExpenses = expenses.filter(e => flaggedIds.includes(e.id));
+  if (flaggedExpenses.length === 0) {
     section.style.display = "none";
     return;
   }
 
-  const flaggedExpenses = expenses.filter(e => flaggedIds.includes(e.id));
   section.style.display = "block";
 
   list.innerHTML = flaggedExpenses.map(exp => `
     <div class="anomaly-item">
       <div class="anomaly-left">
         <span class="anomaly-label">Sus Spending Detected</span>
-        <span class="anomaly-desc">${exp.description} — ${exp.category}</span>
+        <span class="anomaly-desc">${escapeHtml(exp.description)} — ${escapeHtml(exp.category)}</span>
       </div>
       <div class="anomaly-right">
         <span class="anomaly-amount">Rs.${exp.amount.toLocaleString()}</span>
-        <span class="anomaly-date">${exp.date}</span>
+        <span class="anomaly-date">${escapeHtml(exp.date)}</span>
       </div>
     </div>
   `).join("");
@@ -478,10 +496,12 @@ async function loadAnomalies(expenses) {
 // DELETE EXPENSE
 // ─────────────────────────────────────────
 async function deleteExpense(id) {
-  const response = await fetch(`${API}/expense/${id}`, {
-    method: "DELETE",
-    headers: authHeaders()
-  });
+  const exp = currentExpenses.find((e) => e.id === id);
+  if (!exp) return;
+  if (!confirm(`Delete "${exp.description}" (Rs.${exp.amount.toLocaleString()})? This can't be undone.`)) return;
+
+  const response = await apiFetch(`/expense/${id}`, { method: "DELETE" });
+  if (!response) return;
 
   if (response.ok) {
     showToast("Expense deleted.");
@@ -504,8 +524,8 @@ function exportToCSV() {
   const rows = currentExpenses.map(exp => {
     return [
       exp.id, 
-      exp.category, 
-      `"${exp.description}"`, 
+      csvText(exp.category),
+      csvText(exp.description),
       exp.amount, 
       exp.date
     ].join(",");
