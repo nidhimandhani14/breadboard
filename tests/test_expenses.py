@@ -1,4 +1,10 @@
+from decimal import Decimal
+
 import pytest
+from sqlmodel import Session, select
+
+from database import engine
+from models import Expense
 
 GOOD = {"category": "Food", "amount": 120.5, "description": "Lunch", "date": "2026-07-24"}
 
@@ -23,16 +29,41 @@ def test_add_list_edit_delete(client, login):
 
 def test_month_filter(client, login):
     h = login()
-    july = add(client, h, date="2026-07-31")
+    add(client, h, date="2026-06-30")
+    first = add(client, h, date="2026-07-01")
+    last  = add(client, h, date="2026-07-31")
     add(client, h, date="2026-08-01")
-    assert client.get("/expenses?month=2026-07", headers=h).json() == [july]
-    assert client.get("/expenses?month=%25", headers=h).status_code == 422
+    leap  = add(client, h, date="2028-02-29")
+    assert client.get("/expenses?month=2026-07", headers=h).json() == [first, last]
+    assert client.get("/expenses?month=2028-02", headers=h).json() == [leap]
+    assert client.get("/expenses?month=9999-12", headers=h).json() == []
+    for bad in ("%25", "2026-13", "2026-00", "0000-01"):
+        assert client.get(f"/expenses?month={bad}", headers=h).status_code == 422
+
+
+def test_amounts_are_exact_and_sent_as_numbers(client, login):
+    h = login()
+    for amount in (0.1, 0.2, 9999999.99, 10.005):
+        add(client, h, amount=amount)
+    sent = [e["amount"] for e in client.get("/expenses", headers=h).json()]
+    assert sent == [0.1, 0.2, 9999999.99, 10.01]
+    assert all(isinstance(a, float) for a in sent)
+    with Session(engine) as s:
+        stored = [e.amount for e in s.exec(select(Expense).order_by(Expense.id))]
+    assert stored[0] + stored[1] == Decimal("0.30")
+
+
+def test_list_order_stays_the_same_after_an_edit(client, login):
+    h = login()
+    ids = [add(client, h)["id"] for _ in range(3)]
+    client.put(f"/expense/{ids[0]}", json={**GOOD, "amount": 5}, headers=h)
+    assert [e["id"] for e in client.get("/expenses", headers=h).json()] == ids
 
 
 BAD = [
     {"amount": 0}, {"amount": -50}, {"amount": "abc"}, {"amount": None}, {"amount": 1e12},
     {"category": "Zzz"}, {"date": "banana"}, {"date": "2026-02-30"},
-    {"description": "   "}, {"description": "x" * 201},
+    {"description": "   "}, {"description": "x" * 201}, {"description": "a\0b"},
 ]
 
 @pytest.mark.parametrize("change", BAD)
@@ -77,6 +108,7 @@ def test_missing_expense_is_404(client, login):
     h = login()
     assert client.put("/expense/12345", json=GOOD, headers=h).status_code == 404
     assert client.delete("/expense/12345", headers=h).status_code == 404
+    assert client.delete("/expense/99999999999999999999", headers=h).status_code == 422
 
 
 @pytest.mark.parametrize("method,url", [

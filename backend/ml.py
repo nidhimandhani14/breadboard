@@ -21,7 +21,7 @@ def detect_anomalies(expenses: list) -> list:
     df = pd.DataFrame([{
         "id":       e.id,
         "category": e.category,
-        "amount":   e.amount,
+        "amount":   float(e.amount),
     } for e in expenses])
 
     anomaly_ids = []

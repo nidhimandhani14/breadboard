@@ -1,16 +1,19 @@
-from typing import Optional
+from calendar import monthrange
+from datetime import date
+from typing import Annotated, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from config import ALLOWED_ORIGINS, FRONTEND_DIR
 from database import get_session
-from models import User, Expense, ExpenseInput, SignupRequest
+from models import User, Expense, ExpenseInput, ExpenseOutput, SignupRequest
 from auth import (
     check_login_allowed,
     clear_failed_logins,
@@ -65,8 +68,10 @@ def signup(request: SignupRequest, session: Session = Depends(get_session)):
         password = hash_password(request.password)
     )
     session.add(user)
-    session.commit()
-    session.refresh(user)
+    try:
+        session.commit()
+    except IntegrityError:  # someone signed up with this email a moment ago
+        raise HTTPException(status_code=400, detail="Email already registered.")
     return {"message": "Account created successfully."}
 
 
@@ -107,7 +112,10 @@ def get_me(current_user: User = Depends(get_current_user)):
 # EXPENSE ROUTES
 # ─────────────────────────────────────────
 
-@app.post("/add-expense")
+# The largest id the database column can hold
+ExpenseId = Annotated[int, Path(ge=1, le=2**31 - 1)]
+
+@app.post("/add-expense", response_model=ExpenseOutput)
 def add_expense(
     data:         ExpenseInput,
     current_user: User    = Depends(get_current_user),
@@ -117,16 +125,16 @@ def add_expense(
     Adds a new expense linked to the logged-in user.
     user_id is set automatically from the token.
     """
-    expense = Expense(**data.to_columns(), user_id=current_user.id)
+    expense = Expense(**data.model_dump(), user_id=current_user.id)
     session.add(expense)
     session.commit()
     session.refresh(expense)
     return expense
 
 
-@app.get("/expenses")
+@app.get("/expenses", response_model=List[ExpenseOutput])
 def get_expenses(
-    month:        Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    month:        Optional[str] = Query(default=None, pattern=r"^[1-9][0-9]{3}-(0[1-9]|1[0-2])$"),
     current_user: User    = Depends(get_current_user),
     session:      Session = Depends(get_session)
 ):
@@ -134,15 +142,19 @@ def get_expenses(
     query = select(Expense).where(Expense.user_id == current_user.id)
     
     if month:
-        query = query.where(Expense.date.like(f"{month}%"))
-        
-    expenses = session.exec(query).all()
+        year, number = map(int, month.split("-"))
+        last_day     = monthrange(year, number)[1]
+        query = query.where(Expense.date >= date(year, number, 1),
+                            Expense.date <= date(year, number, last_day))
+
+    # PostgreSQL returns rows in any order unless asked
+    expenses = session.exec(query.order_by(Expense.id)).all()
     return expenses
 
 
-@app.put("/expense/{expense_id}")
+@app.put("/expense/{expense_id}", response_model=ExpenseOutput)
 def update_expense(
-    expense_id:   int,
+    expense_id:   ExpenseId,
     updated_data: ExpenseInput,
     current_user: User    = Depends(get_current_user),
     session:      Session = Depends(get_session)
@@ -159,7 +171,7 @@ def update_expense(
         raise HTTPException(status_code=403, detail="Not authorized.")
     
     # Update fields safely
-    for column, value in updated_data.to_columns().items():
+    for column, value in updated_data.model_dump().items():
         setattr(expense, column, value)
 
     session.add(expense)
@@ -170,7 +182,7 @@ def update_expense(
 
 @app.delete("/expense/{expense_id}")
 def delete_expense(
-    expense_id:   int,
+    expense_id:   ExpenseId,
     current_user: User    = Depends(get_current_user),
     session:      Session = Depends(get_session)
 ):

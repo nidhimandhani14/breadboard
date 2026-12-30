@@ -6,9 +6,11 @@ from pathlib import Path
 
 import pytest
 from jose import jwt
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 import auth
+import main
 from database import engine
 from models import User
 
@@ -43,7 +45,7 @@ def test_password_is_stored_hashed(client):
 
 
 @pytest.mark.parametrize("change", [
-    {"name": "  "}, {"email": "notanemail"}, {"password": "12345"},
+    {"name": "  "}, {"name": "a\0b"}, {"email": "a\0@example.com"}, {"email": "notanemail"}, {"password": "12345"},
     {"password": "x" * 73}, {"password": "abc\0defg"},
 ])
 def test_signup_rejects_bad_input(client, change):
@@ -67,11 +69,27 @@ def test_old_accounts_still_log_in(client):
     assert try_login(client, "old@example.com", "abc").status_code == 200
 
 
+def test_database_refuses_same_email_in_other_capitals(client):
+    with Session(engine) as s:
+        s.add(User(name="A", email="a@example.com", password="x"))
+        s.add(User(name="B", email="A@Example.com", password="x"))
+        with pytest.raises(IntegrityError):
+            s.commit()
+
+
+def test_two_signups_at_the_same_moment(client, monkeypatch):
+    """Both pass the "is it taken?" check, so the database has to stop the second."""
+    client.post("/signup", json=SIGNUP)
+    monkeypatch.setattr(main, "find_user", lambda *_: None)
+    assert client.post("/signup", json=SIGNUP).status_code == 400
+
+
 def test_wrong_password_and_unknown_user(client):
     client.post("/signup", json=SIGNUP)
     assert try_login(client, password="wrong").status_code == 401
     assert try_login(client, password="nul\0byte").status_code == 401
     assert try_login(client, "nobody@example.com").status_code == 401
+    assert try_login(client, "a\0@example.com").status_code == 401
 
 
 def test_token_signed_with_another_secret_is_rejected(client):

@@ -44,16 +44,11 @@ def verify_password(plain: str, hashed: str) -> bool:
 # ─────────────────────────────────────────
 
 def find_user(session: Session, email: str) -> Optional[User]:
-    """
-    Finds a user by email, ignoring upper/lower case.
-    An exact match wins, so accounts created before emails were
-    lowercased keep working.
-    """
-    email = email.strip()
-    exact = session.exec(select(User).where(User.email == email)).first()
-    if exact:
-        return exact
-    return session.exec(select(User).where(func.lower(User.email) == email.lower())).first()
+    """Finds a user by email, ignoring upper/lower case."""
+    email = email.strip().lower()
+    if "\0" in email:  # PostgreSQL can't search for this character
+        return None
+    return session.exec(select(User).where(func.lower(User.email) == email)).first()
 
 # ─────────────────────────────────────────
 # LOGIN RATE LIMIT
@@ -125,7 +120,7 @@ def get_current_user(
     except JWTError:
         raise credentials_exception
 
-    user = session.exec(select(User).where(User.email == email)).first()
+    user = find_user(session, email)
     if user is None:
         raise credentials_exception
     return user
