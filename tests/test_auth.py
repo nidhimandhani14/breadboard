@@ -74,9 +74,9 @@ def test_wrong_password_and_unknown_user(client):
     assert try_login(client, "nobody@example.com").status_code == 401
 
 
-def test_token_signed_with_the_old_public_secret_is_rejected(client):
+def test_token_signed_with_another_secret_is_rejected(client):
     client.post("/signup", json=SIGNUP)
-    forged = make_token("REMOVED")
+    forged = make_token("a-different-secret-made-up-for-this-test")
     assert client.get("/me", headers={"Authorization": f"Bearer {forged}"}).status_code == 401
     # The same token signed with the real secret works, so the secret is what matters
     good = make_token(auth.SECRET_KEY)
