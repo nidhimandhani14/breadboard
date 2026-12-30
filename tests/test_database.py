@@ -7,6 +7,8 @@ import pytest
 from sqlalchemy import text
 
 import database
+from alembic import command
+from conftest import ALEMBIC
 from database import engine, make_engine
 
 
@@ -16,10 +18,20 @@ def test_neon_address_uses_the_right_driver():
     assert e.url.query["sslmode"] == "require"
 
 
-def test_app_refuses_to_start_without_a_database():
+@pytest.mark.parametrize("change,message", [
+    ({"DATABASE_URL": ""}, "DATABASE_URL is missing"),
+    ({"DATABASE_URL": "postgresql://u:p@dev-pooler.example.com/db",
+      "DATABASE_URL_UNPOOLED": "postgresql://u:p@production.example.com/db"}, "different databases"),
+])
+def test_app_refuses_to_start_with_bad_database_settings(change, message):
     r = subprocess.run([sys.executable, "-c", "import config"], cwd=Path(database.__file__).parent,
-                       env={**os.environ, "DATABASE_URL": ""}, capture_output=True, text=True)
-    assert r.returncode != 0 and "DATABASE_URL" in r.stderr
+                       env={**os.environ, **change}, capture_output=True, text=True)
+    assert r.returncode != 0 and message in r.stderr
+
+
+def test_migrations_match_the_models():
+    """Fails if someone changes models.py without writing a migration."""
+    command.check(ALEMBIC)
 
 
 @pytest.mark.skipif(engine.dialect.name != "postgresql", reason="needs PostgreSQL")

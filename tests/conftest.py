@@ -25,10 +25,13 @@ else:
     test_url = f"sqlite:///{(Path(_tmp.name) / 'test.db').as_posix()}"
 
 os.environ["DATABASE_URL"]    = test_url
+os.environ["DATABASE_URL_UNPOOLED"] = test_url  # or migrations would use the address in .env
 os.environ["SECRET_KEY"]      = "test-only-secret-key-that-is-long-enough"
 os.environ["ALLOWED_ORIGINS"] = "https://allowed.example"
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlmodel import SQLModel
 
@@ -38,6 +41,10 @@ from main import app
 
 PASSWORD = "secret123"
 
+# The tables are built by the real migrations, so every test run checks those too
+ALEMBIC = Config(Path(auth.__file__).parent / "alembic.ini")
+command.upgrade(ALEMBIC, "head")
+
 # Cheaper password hashing, in tests only, to keep them quick
 auth.pwd_context.update(bcrypt__rounds=4)
 
@@ -45,7 +52,9 @@ auth.pwd_context.update(bcrypt__rounds=4)
 @pytest.fixture
 def client():
     """The app with an empty database and no remembered failed logins."""
-    SQLModel.metadata.drop_all(engine)
+    with engine.begin() as conn:
+        for table in reversed(SQLModel.metadata.sorted_tables):
+            conn.execute(table.delete())
     auth._failed_logins.clear()
     with TestClient(app) as c:
         yield c

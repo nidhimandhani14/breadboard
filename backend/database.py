@@ -1,5 +1,5 @@
 from sqlalchemy import make_url
-from sqlmodel import create_engine, SQLModel, Session
+from sqlmodel import create_engine, Session
 
 from config import DATABASE_URL
 
@@ -22,10 +22,6 @@ def make_engine(url: str):
 
 # Single database engine shared across the entire app
 engine = make_engine(DATABASE_URL)
-
-def create_db():
-    """Creates all tables on startup."""
-    SQLModel.metadata.create_all(engine)
 
 def get_session():
     """

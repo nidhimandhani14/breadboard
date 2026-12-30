@@ -1,4 +1,3 @@
-from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -10,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 
 from config import ALLOWED_ORIGINS, FRONTEND_DIR
-from database import create_db, get_session
+from database import get_session
 from models import User, Expense, ExpenseInput, SignupRequest
 from auth import (
     check_login_allowed,
@@ -28,13 +27,7 @@ from ml import detect_anomalies
 # APP INITIALIZATION
 # ─────────────────────────────────────────
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Runs once when the server starts."""
-    create_db()
-    yield
-
-app = FastAPI(title="Finance Tracker API", version="2.1.0", lifespan=lifespan)
+app = FastAPI(title="Finance Tracker API", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
