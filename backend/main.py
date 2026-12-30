@@ -1,16 +1,26 @@
-from fastapi import FastAPI, HTTPException, Depends, status
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import OAuth2PasswordRequestForm
-from sqlmodel import Session, select
-from typing import List, Optional
+from contextlib import asynccontextmanager
+from typing import Optional
 
-from database import create_db, get_session, engine
-from models import User, Expense, SignupRequest
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.staticfiles import StaticFiles
+from sqlmodel import Session, select
+
+from config import ALLOWED_ORIGINS, FRONTEND_DIR
+from database import create_db, get_session
+from models import User, Expense, ExpenseInput, SignupRequest
 from auth import (
-    hash_password,
-    verify_password,
+    check_login_allowed,
+    clear_failed_logins,
     create_access_token,
-    get_current_user
+    find_user,
+    get_current_user,
+    hash_password,
+    record_failed_login,
+    verify_password,
 )
 from ml import detect_anomalies
 
@@ -18,18 +28,30 @@ from ml import detect_anomalies
 # APP INITIALIZATION
 # ─────────────────────────────────────────
 
-app = FastAPI(title="Finance Tracker API", version="2.0.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Runs once when the server starts."""
+    create_db()
+    yield
+
+app = FastAPI(title="Finance Tracker API", version="2.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    # Any port on this computer, so tools like VS Code Live Server keep working
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-@app.on_event("startup")
-def on_startup():
-    create_db()
+@app.exception_handler(RequestValidationError)
+def readable_validation_error(request: Request, exc: RequestValidationError):
+    """Turns FastAPI's detailed error list into one sentence the frontend can show."""
+    error   = exc.errors()[0]
+    field   = str(error["loc"][-1])
+    message = error["msg"].removeprefix("Value error, ")
+    return JSONResponse(status_code=422, content={"detail": f"{field}: {message}"})
 
 # ─────────────────────────────────────────
 # AUTH ROUTES
@@ -41,8 +63,7 @@ def signup(request: SignupRequest, session: Session = Depends(get_session)):
     Registers a new user.
     Checks if email already exists before creating account.
     """
-    existing = session.exec(select(User).where(User.email == request.email)).first()
-    if existing:
+    if find_user(session, request.email):
         raise HTTPException(status_code=400, detail="Email already registered.")
 
     user = User(
@@ -58,17 +79,24 @@ def signup(request: SignupRequest, session: Session = Depends(get_session)):
 
 @app.post("/login")
 def login(
+    request:   Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     session:   Session = Depends(get_session)
 ):
     """
     Logs in a user and returns a JWT access token.
     Frontend stores this token and sends it with every request.
+    Five failed attempts block further tries for 15 minutes.
     """
-    user = session.exec(select(User).where(User.email == form_data.username)).first()
+    ip = request.client.host if request.client else "unknown"
+    check_login_allowed(ip, form_data.username)
+
+    user = find_user(session, form_data.username)
     if not user or not verify_password(form_data.password, user.password):
+        record_failed_login(ip, form_data.username)
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
+    clear_failed_logins(ip, form_data.username)
     token = create_access_token(data={"sub": user.email})
     return {
         "access_token": token,
@@ -88,7 +116,7 @@ def get_me(current_user: User = Depends(get_current_user)):
 
 @app.post("/add-expense")
 def add_expense(
-    expense: Expense,
+    data:         ExpenseInput,
     current_user: User    = Depends(get_current_user),
     session:      Session = Depends(get_session)
 ):
@@ -96,7 +124,7 @@ def add_expense(
     Adds a new expense linked to the logged-in user.
     user_id is set automatically from the token.
     """
-    expense.user_id = current_user.id
+    expense = Expense(**data.to_columns(), user_id=current_user.id)
     session.add(expense)
     session.commit()
     session.refresh(expense)
@@ -105,7 +133,7 @@ def add_expense(
 
 @app.get("/expenses")
 def get_expenses(
-    month: Optional[str]  = None,
+    month:        Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
     current_user: User    = Depends(get_current_user),
     session:      Session = Depends(get_session)
 ):
@@ -122,7 +150,7 @@ def get_expenses(
 @app.put("/expense/{expense_id}")
 def update_expense(
     expense_id:   int,
-    updated_data: Expense,
+    updated_data: ExpenseInput,
     current_user: User    = Depends(get_current_user),
     session:      Session = Depends(get_session)
 ):
@@ -138,11 +166,9 @@ def update_expense(
         raise HTTPException(status_code=403, detail="Not authorized.")
     
     # Update fields safely
-    expense.category = updated_data.category
-    expense.amount = updated_data.amount
-    expense.description = updated_data.description
-    expense.date = updated_data.date
-    
+    for column, value in updated_data.to_columns().items():
+        setattr(expense, column, value)
+
     session.add(expense)
     session.commit()
     session.refresh(expense)
@@ -181,3 +207,11 @@ def get_anomalies(
     ).all()
     flagged_ids = detect_anomalies(expenses)
     return {"anomaly_ids": flagged_ids}
+
+# ─────────────────────────────────────────
+# WEBSITE
+# ─────────────────────────────────────────
+
+# Serves the frontend at http://127.0.0.1:8000. Must stay last,
+# because "/" would otherwise catch the API routes above.
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

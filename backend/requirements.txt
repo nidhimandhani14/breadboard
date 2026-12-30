@@ -1,0 +1,11 @@
+fastapi==0.135.3
+uvicorn==0.44.0
+sqlmodel==0.0.39
+python-multipart==0.0.26
+python-dotenv==1.2.2
+python-jose==3.5.0
+passlib==1.7.4
+# passlib 1.7.4 does not work with bcrypt 5
+bcrypt==4.0.1
+pandas==3.0.1
+scikit-learn==1.8.0
