@@ -131,6 +131,7 @@ def test_anomalies_flag_a_big_spike_for_its_owner_only(client, login):
 
 def test_website_is_served_without_leaking_backend_files(client):
     assert "Breadboard" in client.get("/").text
-    assert client.get("/auth.html").status_code == 200
+    page = client.get("/auth.html")
+    assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
     for path in ("/.env", "/backend/.env", "/../backend/.env", "/%2e%2e/backend/.env", "/expenses.db"):
         assert client.get(path).status_code == 404

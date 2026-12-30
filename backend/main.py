@@ -269,6 +269,13 @@ def get_anomalies(
 # WEBSITE
 # ─────────────────────────────────────────
 
+class Website(StaticFiles):
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        # Browsers must check for a newer file each time, or phones keep old pages after an update
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
 # Serves the frontend at http://127.0.0.1:8000. Must stay last,
 # because "/" would otherwise catch the API routes above.
-app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+app.mount("/", Website(directory=FRONTEND_DIR, html=True), name="frontend")
