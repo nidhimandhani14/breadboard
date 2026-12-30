@@ -18,7 +18,9 @@ if len(SECRET_KEY) < 32:
         "Copy backend/.env.example to backend/.env and follow the instructions in it."
     )
 
-# An absolute path, so it doesn't matter which folder the server is started from
-DATABASE_URL = os.getenv("DATABASE_URL") or f"sqlite:///{(BACKEND_DIR / 'expenses.db').as_posix()}"
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+if not DATABASE_URL:
+    # Refuse to start rather than save data somewhere it could be lost
+    raise RuntimeError("DATABASE_URL is missing. Add it to backend/.env (see .env.example).")
 
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]

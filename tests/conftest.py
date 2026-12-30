@@ -1,10 +1,30 @@
+import atexit
 import os
 import tempfile
+import uuid
 from pathlib import Path
 
-# Set before the app is imported, so tests never touch the real database or .env secret
-_tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-os.environ["DATABASE_URL"]    = f"sqlite:///{(Path(_tmp.name) / 'test.db').as_posix()}"
+# Set before the app is imported, so tests never touch the real database or .env secret.
+# Default: a temporary SQLite file, which is quick. Set TEST_DATABASE_URL to run the same
+# tests on PostgreSQL. They then use a temporary schema of their own, never the real tables.
+if pg_url := os.getenv("TEST_DATABASE_URL"):
+    import psycopg
+
+    schema = f"test_{uuid.uuid4().hex}"
+    with psycopg.connect(pg_url, autocommit=True) as conn:
+        conn.execute(f"CREATE SCHEMA {schema}")
+
+    def _drop_schema():
+        with psycopg.connect(pg_url, autocommit=True) as conn:
+            conn.execute(f"DROP SCHEMA {schema} CASCADE")
+
+    atexit.register(_drop_schema)
+    test_url = f"{pg_url}{'&' if '?' in pg_url else '?'}options=-csearch_path%3D{schema}"
+else:
+    _tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    test_url = f"sqlite:///{(Path(_tmp.name) / 'test.db').as_posix()}"
+
+os.environ["DATABASE_URL"]    = test_url
 os.environ["SECRET_KEY"]      = "test-only-secret-key-that-is-long-enough"
 os.environ["ALLOWED_ORIGINS"] = "https://allowed.example"
 
