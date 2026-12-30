@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from config import ALLOWED_ORIGINS, FRONTEND_DIR
+from config import ALLOWED_ORIGINS, FRONTEND_DIR, ONLINE
 from database import get_session
 from models import User, Expense, ExpenseInput, ExpenseOutput, RefreshRequest, SignupRequest
 from auth import (
@@ -34,7 +34,12 @@ from ml import detect_anomalies
 # APP INITIALIZATION
 # ─────────────────────────────────────────
 
-app = FastAPI(title="Finance Tracker API", version="2.1.0")
+app = FastAPI(
+    title="Finance Tracker API",
+    version="3.0.0",
+    # The API docs (/docs, /redoc) work on your own computer only
+    openapi_url=None if ONLINE else "/openapi.json",
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -58,8 +63,19 @@ def readable_validation_error(request: Request, exc: RequestValidationError):
 # ─────────────────────────────────────────
 
 def client_ip(request: Request) -> str:
+    """
+    The visitor's address, for the login and signup limits.
+    Online, visitors come through Cloudflare and then Render. Cloudflare sets
+    CF-Connecting-IP itself, so visitors can't fake it. They can fake X-Forwarded-For.
+    """
+    if ONLINE and (ip := request.headers.get("cf-connecting-ip")):
+        return ip
     return request.client.host if request.client else "unknown"
 
+@app.get("/health")
+def health():
+    """Render calls this every few seconds. It skips the database, so Neon can sleep."""
+    return {"status": "ok"}
 @app.post("/signup")
 def signup(data: SignupRequest, request: Request, session: Session = Depends(get_session)):
     """

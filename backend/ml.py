@@ -1,6 +1,3 @@
-import pandas as pd
-from sklearn.ensemble import IsolationForest
-
 def detect_anomalies(expenses: list) -> list:
     """
     Takes a list of expense records and returns the IDs
@@ -16,6 +13,10 @@ def detect_anomalies(expenses: list) -> list:
     # Need at least 5 expenses to make any meaningful detection
     if len(expenses) < 5:
         return []
+
+    # Loaded only when needed: they are slow to load, and the app must wake up quickly
+    import pandas as pd
+    from sklearn.ensemble import IsolationForest
 
     # Convert list of expense objects to a pandas DataFrame
     df = pd.DataFrame([{

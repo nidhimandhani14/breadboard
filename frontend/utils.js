@@ -1,7 +1,8 @@
 // Small helpers shared by index.html and auth.html.
 
-// The one place that holds the backend address
-const API = "http://127.0.0.1:8000";
+// The backend address: empty means "wherever this page was loaded from".
+// VS Code Live Server (port 5500) serves only the pages, so there it is spelled out.
+const API = typeof location !== "undefined" && location.port === "5500" ? "http://127.0.0.1:8000" : "";
 
 // Makes text safe to place inside HTML, so "<b>" is shown instead of being run
 function escapeHtml(value) {

@@ -11,6 +11,9 @@ FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
 # Real environment variables win over .env, so hosting and tests can override it
 load_dotenv(BACKEND_DIR / ".env")
 
+# Render sets RENDER=true by itself
+ONLINE = os.getenv("RENDER") == "true"
+
 SECRET_KEY = os.getenv("SECRET_KEY", "")
 if len(SECRET_KEY) < 32:
     # Refuse to start rather than run with a weak or missing secret
