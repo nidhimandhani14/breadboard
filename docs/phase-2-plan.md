@@ -1,6 +1,6 @@
 # Phase 2 plan: put Breadboard online
 
-**Status:** in progress.
+**Status:** steps A to F and H are built and tested. Step G (deploy) is waiting for approval.
 
 **Goal:** Breadboard works in a phone's browser, with data stored safely online.
 
@@ -66,7 +66,8 @@ Phase 1 (security, bug fixes and tests) is finished. Phase 3 is the Android app 
 
 ### G. Deploy
 - Deploy from `main`, after the owner approves the merge.
-- Run migrations as part of the start command. Render's separate pre-deploy step appears to be for paid plans only, so confirm this in the dashboard.
+- Run migrations as part of the start command, because Render's separate pre-deploy step is for paid plans only.
+- Check on the live site that faking `CF-Connecting-IP` or `X-Forwarded-For` doesn't get around the login limit.
 - Test on a phone.
 
 ### H. Backup
