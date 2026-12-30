@@ -1,6 +1,6 @@
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-005571?logo=fastapi)
-![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql&logoColor=white)
 
 # 🍞 Breadboard
 > *Watch your bread rise. 💸*
@@ -23,13 +23,27 @@ pip install -r requirements-dev.txt
 copy .env.example .env         # Mac/Linux: cp .env.example .env
 ```
 
-Put a secret key in `.env` (the file tells you how to generate one), then start the app:
+Fill in `.env`: a secret key and two addresses for a PostgreSQL database (the file explains each one). Then create the tables and start the app:
 
 ```bash
+alembic upgrade head
 uvicorn main:app --reload
 ```
 
 Open http://127.0.0.1:8000. The API docs are at http://127.0.0.1:8000/docs.
+
+**Signing up** needs an invite code, which works once:
+
+```bash
+python invite.py
+```
+
+**Backups** go to `BreadboardBackups` in your home folder. Keep them private:
+
+```bash
+python backup.py
+python backup.py restore FILE  # only into an empty database
+```
 
 **Tests**, from the project folder:
 
@@ -37,6 +51,8 @@ Open http://127.0.0.1:8000. The API docs are at http://127.0.0.1:8000/docs.
 python -m pytest
 node --test tests/utils.test.js
 ```
+
+These use a temporary SQLite file. GitHub also runs them on PostgreSQL. To do that yourself, set `TEST_DATABASE_URL` to a PostgreSQL address without a pooler.
 
 ---
 
