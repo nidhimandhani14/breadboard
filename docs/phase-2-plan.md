@@ -1,6 +1,6 @@
 # Phase 2 plan: put Breadboard online
 
-**Status:** approved, not started.
+**Status:** in progress.
 
 **Goal:** Breadboard works in a phone's browser, with data stored safely online.
 
@@ -9,7 +9,7 @@ Phase 1 (security, bug fixes and tests) is finished. Phase 3 is the Android app 
 ## GitHub rules
 
 1. Do each phase on its own branch. Never commit directly to `main`.
-2. Ask the owner before every push, merge or force-push. Approval for one doesn't cover the next.
+2. Tested commits may be pushed to the current phase branch at the end of each work session without asking. Always ask the owner before any merge, force-push or push to `main`. Approval for one doesn't cover the next.
 3. Never commit `.env`, passwords, connection strings, API keys, database files, `venv` or `__pycache__`.
 4. Before every push, check the files and the new commits for anything in rule 3.
 5. All tests must pass before a push. Every existing feature must keep working.
