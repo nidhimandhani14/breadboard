@@ -13,15 +13,18 @@ from sqlmodel import Session, select
 
 from config import ALLOWED_ORIGINS, FRONTEND_DIR
 from database import get_session
-from models import User, Expense, ExpenseInput, ExpenseOutput, SignupRequest
+from models import User, Expense, ExpenseInput, ExpenseOutput, RefreshRequest, SignupRequest
 from auth import (
     check_allowed,
     clear_failures,
     create_access_token,
+    end_session,
     find_user,
     get_current_user,
     hash_password,
     record_failure,
+    replace_refresh_token,
+    start_session,
     use_invite,
     verify_password,
 )
@@ -93,8 +96,8 @@ def login(
     session:   Session = Depends(get_session)
 ):
     """
-    Logs in a user and returns a JWT access token.
-    Frontend stores this token and sends it with every request.
+    Logs in a user and returns two tokens. The access token is sent with every
+    request. The refresh token gets a new access token every 30 minutes.
     Five failed attempts block further tries for 15 minutes.
     """
     ip = client_ip(request)
@@ -106,12 +109,34 @@ def login(
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
     clear_failures(ip, form_data.username)
-    token = create_access_token(data={"sub": user.email})
+    refresh_token = start_session(session, user)
     return {
-        "access_token": token,
-        "token_type":   "bearer",
-        "name":         user.name
+        "access_token":  create_access_token(data={"sub": user.email}),
+        "refresh_token": refresh_token,
+        "token_type":    "bearer",
+        "name":          user.name
     }
+
+
+@app.post("/refresh")
+def refresh(data: RefreshRequest, session: Session = Depends(get_session)):
+    """Swaps a refresh token for a new access token and a new refresh token."""
+    result = replace_refresh_token(session, data.refresh_token)
+    if result is None:
+        raise HTTPException(status_code=401, detail="Please log in again.")
+    user, new_token = result
+    return {
+        "access_token":  create_access_token(data={"sub": user.email}),
+        "refresh_token": new_token,
+        "token_type":    "bearer"
+    }
+
+
+@app.post("/logout")
+def logout(data: RefreshRequest, session: Session = Depends(get_session)):
+    """Cancels the refresh token, so it can't be used again."""
+    end_session(session, data.refresh_token)
+    return {"message": "Logged out."}
 
 
 @app.get("/me")

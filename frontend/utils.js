@@ -35,7 +35,32 @@ async function errorDetail(response, fallback) {
   }
 }
 
+// Gets new tokens after the access token expired. Returns true if there is a new one to use,
+// and false if the user must log in again. Throws if the server can't be reached or is
+// waking up, so a bad connection never logs anyone out.
+async function refreshLogin(expiredToken) {
+  const refresh = async () => {
+    // Another tab or request may have refreshed while this one waited
+    if (localStorage.getItem("token") !== expiredToken) return true;
+
+    const response = await fetch(`${API}/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: localStorage.getItem("refreshToken") || "" }),
+    });
+    if (response.status === 401) return false;
+    if (!response.ok) throw new Error("Could not refresh the login");
+
+    const data = await response.json();
+    localStorage.setItem("token", data.access_token);
+    localStorage.setItem("refreshToken", data.refresh_token);
+    return true;
+  };
+  // One refresh at a time, across all open tabs
+  return navigator.locks ? navigator.locks.request("breadboard-refresh", refresh) : refresh();
+}
+
 // Lets Node load this file in tests. Browsers skip it.
 if (typeof module !== "undefined") {
-  module.exports = { escapeHtml, csvText, localDateString };
+  module.exports = { escapeHtml, csvText, localDateString, refreshLogin };
 }

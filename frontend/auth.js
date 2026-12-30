@@ -47,6 +47,7 @@ async function login() {
       const data = await response.json();
 
       localStorage.setItem("token", data.access_token);
+      localStorage.setItem("refreshToken", data.refresh_token);
       localStorage.setItem("userName", data.name);
 
       window.location.href = "index.html";

@@ -49,6 +49,18 @@ class Invite(SQLModel, table=True):
     expires_at: dt.datetime = Field(sa_type=DateTime(timezone=True))
     used_at:    Optional[dt.datetime] = Field(default=None, sa_type=DateTime(timezone=True))
 
+class LoginSession(SQLModel, table=True):
+    """
+    One logged-in device. Its refresh token is replaced on each use,
+    and only hashes are stored.
+    """
+    id:            Optional[int] = Field(default=None, primary_key=True)
+    user_id:       int = Field(foreign_key="user.id", index=True)
+    token_hash:    str = Field(unique=True, index=True)
+    previous_hash: Optional[str] = Field(default=None, index=True)
+    replaced_at:   Optional[dt.datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    expires_at:    dt.datetime = Field(sa_type=DateTime(timezone=True))
+
 # ─────────────────────────────────────────
 # REQUEST SCHEMAS (validated by Pydantic)
 # ─────────────────────────────────────────
@@ -91,6 +103,9 @@ class ExpenseOutput(BaseModel):
     description: str
     date:        dt.date
     user_id:     int
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Rule(max_length=200)
 
 class SignupRequest(BaseModel):
     """Data expected from frontend during signup."""
