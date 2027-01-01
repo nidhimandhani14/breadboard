@@ -26,7 +26,7 @@ import demo
 from database import engine
 from models import Expense, today_in_india
 
-SECONDS_BETWEEN = 6  # keeps under the free limit per minute
+SECONDS_PER_CALL = 5  # Google's free limit is counted in AI calls per minute
 
 today     = today_in_india()
 yesterday = today - timedelta(days=1)
@@ -90,9 +90,13 @@ def main():
     passed, tokens = 0, []
     real = agent.PROVIDERS["gemini"]
     class Counted(real):
+        calls = 0
         def __init__(self, *args):
             super().__init__(*args)
             tokens.append(self)
+        def reply(self, timeout):
+            self.calls += 1
+            return super().reply(timeout)
     agent.PROVIDERS["gemini"] = Counted
 
     with Session(engine) as session:
@@ -112,11 +116,12 @@ def main():
             passed += ok
             print(f"{n:2} {'ok   ' if ok else 'WRONG'} {sentence!r} ({time.monotonic() - started:.1f}s)\n"
                   f"         {reply['text']} {[(c['action'], c['before'], c['after']) for c in reply['cards']] or ''}", flush=True)
-            time.sleep(SECONDS_BETWEEN)
+            time.sleep(max(0, tokens[-1].calls * SECONDS_PER_CALL - (time.monotonic() - started)))
         unchanged = before == {e.id: agent._values(e) for e in session.exec(select(Expense))}
     sent, written = (sum(t.tokens[i] for t in tokens) for i in (0, 1))
     print(f"\nUnderstood {passed} of {len(SENTENCES)}. Expenses unchanged: {unchanged}.")
-    print(f"Average for one message: {sent // len(tokens)} tokens sent, {written // len(tokens)} written.")
+    print(f"Average for one message: {sent // len(tokens)} tokens sent, {written // len(tokens)} written, "
+          f"{sum(t.calls for t in tokens) / len(tokens):.1f} AI calls.")
 
 
 if __name__ == "__main__":

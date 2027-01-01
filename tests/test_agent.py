@@ -226,11 +226,11 @@ def test_totals_and_search(client, ai, me):
     assert reply["text"] == "You spent Rs.50.30 in July 2026."
     assert reply["facts"][0] == "All spending, 2026-07-01 to 2026-07-31: Rs.50.30 (3 expenses)."
     totals, food, percent, lunch = ai.results
-    assert totals == {"total": "50.30", "count": 3, "by_category": {"Transport": "50.00", "Food": "0.30"}}
-    assert (food["total"], percent["count"], lunch["count"]) == ("0.30", 1, 2)
+    assert totals == {"total": "Rs.50.30", "count": 3, "by_category": {"Transport": "Rs.50", "Food": "Rs.0.30"}}
+    assert (food["total"], percent["count"], lunch["count"]) == ("Rs.0.30", 1, 2)
 
 
-@pytest.mark.parametrize("wrong", ["You spent Rs.9,999.", "You spent Rs.24.", "You spent 2 rupees.", "That is 40% more."])
+@pytest.mark.parametrize("wrong", ["You spent Rs.9,999.", "You spent Rs.24.", "You spent 2 rupees.", "You spent Rs.1 on Food.", "That is 40% more."])
 def test_wrong_numbers_are_replaced_by_the_apps_own_sentence(client, ai, me, wrong):
     add(client, me)
     ai.script = [[("get_totals", {"start_date": "2026-07-24", "end_date": "2026-07-24"})], wrong]
