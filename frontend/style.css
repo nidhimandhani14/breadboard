@@ -507,6 +507,11 @@ tr:hover td {
   box-shadow: 0 10px 30px rgba(244, 63, 94, 0.4);
 }
 
+/* ── INVITE A FRIEND ── */
+.invite-row { display: flex; gap: 12px; margin-top: 16px; }
+.invite-row .input-field { flex: 1; min-width: 0; font-weight: 700; letter-spacing: 1px; }
+.invite-note { margin-top: 12px; color: var(--text-muted); font-size: 0.9rem; }
+
 /* ── PHONES ── */
 @media (max-width: 640px) {
   body { padding: 14px; }

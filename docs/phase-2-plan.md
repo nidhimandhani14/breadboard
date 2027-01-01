@@ -24,8 +24,18 @@ Phase 1 (security, bug fixes and tests) is finished. Phase 3 is the Android app 
 | Database | PostgreSQL on Neon, in Singapore, starting empty |
 | Hosting | Render free plan, in Singapore |
 | Users | The owner first, then a few friends with invite codes. No open signup |
-| AI model (Phase 4) | Claude Haiku 5.5, with the model name kept in a setting |
+| AI for Phase 4 | Gemini API, on a free key for now. See [Phase 4 AI rules](#phase-4-ai-rules) |
 | Adding expenses with AI (Phase 4) | One tap to confirm |
+
+### Phase 4 AI rules
+
+Nothing is built yet. These rules apply when Phase 4 starts:
+
+1. The free Gemini key is for **fake or demo expenses only**, because Google may use or review free-tier data.
+2. Switch to a paid key **before** any real expense is sent to the AI.
+3. The AI provider and model are set through environment variables, so either can change without changing code.
+4. The key stays on the backend only: in `backend/.env` and Render's settings, never in the frontend or git.
+5. Each user has a daily limit on AI requests.
 
 ## Steps
 

@@ -126,6 +126,19 @@
       </div>
     </div>
 
+    <!-- INVITE A FRIEND: shown to the owner only, and the server checks too -->
+    <div class="card" id="inviteCard" style="display:none;">
+      <h2>Invite a Friend</h2>
+      <button class="btn-add" id="inviteButton" onclick="createInvite()">Create Invite Code</button>
+      <div id="inviteResult" style="display:none;">
+        <div class="invite-row">
+          <input type="text" id="inviteCode" class="input-field" aria-label="Invite code" readonly />
+          <button class="btn-secondary" onclick="copyInvite()">Copy</button>
+        </div>
+        <p class="invite-note" id="inviteNote"></p>
+      </div>
+    </div>
+
   </div>
 
   <!-- EDIT EXPENSE MODAL -->

@@ -38,6 +38,8 @@ Open http://127.0.0.1:8000. The API docs are at http://127.0.0.1:8000/docs.
 python invite.py
 ```
 
+Use that code for your own account, and put the same email in `.env` as `OWNER_EMAIL`. After a restart, your dashboard shows an **Invite a Friend** button that makes codes for others.
+
 **Backups** go to `BreadboardBackups` in your home folder. Keep them private:
 
 ```bash
