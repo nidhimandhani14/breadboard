@@ -1,8 +1,8 @@
 # Phase 3 plan: add AI to Breadboard
 
-**Status:** waiting for approval. Nothing is built yet.
+**Status:** approved by the owner on 1 January 2027, with the changes now included below. Step 1 is being built.
 
-**Goal:** you can talk to Breadboard to manage expenses, set a budget, import a statement, and understand your spending.
+**Goal:** you can talk to Breadboard to manage expenses, set budgets, import a statement, and understand your spending.
 
 Phases 1 and 2 are finished. Phase 4 is the Android app (APK). The [GitHub rules](phase-2-plan.md#github-rules) from Phase 2 still apply.
 
@@ -26,7 +26,7 @@ Checked in Google's official docs on 1 January 2027. Check again before going li
 |---|---|
 | Our model | `gemini-3.5-flash-lite`: stable, can call tools, and has no shutdown date announced |
 | Why this one | It is Google's fastest and cheapest general model in the 3.5 family, and it is free on the free tier |
-| If it isn't good enough | Try `gemini-helium`: also stable and free on the free tier, but it costs more once paid |
+| If it isn't good enough | Try `gemini-helium`. We checked that this is a real model name in Google's [model list](https://aistudio.google.com/docs/models). It is free on the free tier and has no shutdown date announced, but it costs more once paid. Google's pages don't say whether it counts as stable or preview |
 | Free limits | Google doesn't publish the numbers for these models. They are shown in [AI Studio](https://aistudio.google.com) for your own project |
 | How limits work | They apply to the whole project, not to each key. The daily count resets at midnight Pacific time, which is early afternoon in India |
 | Free-tier privacy | Google uses the content to improve its products, and people may read it. Google says not to submit personal or confidential information |
@@ -42,7 +42,7 @@ Checked in Google's official docs on 1 January 2027. Check again before going li
 
 *Our estimate, not Google's:* one chat message costs about $0.002 on Flash-Lite, so 20 messages every day is a little over $1 a month for each user. This assumes two AI calls per message, with about 2,000 tokens sent and 200 written in each. We will measure the real numbers in step 1.
 
-**How we connect:** Google's official `google-genai` library and its Interactions API, which Google recommends for new projects. That API saves conversations by default, so we turn saving off (`store=false`).
+**How we connect:** Google's official `google-genai` library and its Interactions API, which Google recommends for new projects. That API saves conversations by default, so we turn saving off (`store=false`). We tested this with the real Gemini: tool calling works with saving off.
 
 ## How it works
 
@@ -116,12 +116,28 @@ Each step is built, tested and tried before the next one starts.
 - [ ] Try "Change lunch to 300" and "Delete the bus ticket". Tap Cancel once and check that nothing changed.
 - [ ] Set `AI_ENABLED=false`, restart, and check that everything else still works.
 
-### 2. Monthly budget and "Can I afford this?"
+### 2. Monthly budgets and "Can I afford this?"
 
 **What changes**
-- A budget card: set one amount per month. It carries on to later months until you change it.
-- It shows the amount spent, the amount left, and how much you can spend per day until the month ends.
-- "Can I afford this?" takes a price. The backend decides the answer, using a fixed rule:
+- **Category budgets:** a monthly limit for any category, for example Food 500 and Transport 200. Each one is optional.
+- **Total budget:** one limit for the whole month, alongside the category budgets. It is optional too, and the category budgets don't have to add up to it.
+- Spending starts again from 0 on the 1st of each month, in India time. The limits stay the same until you change them.
+- A budget card shows, for each budget, the amount spent, the amount left, and how much you can spend per day until the month ends.
+
+**Warnings**
+
+| Spent | Example for a Food budget of 500 |
+|---|---|
+| Below 80% | No warning |
+| 80% or more | "Food budget: 84% used. Rs.80 left." |
+| Exactly 100% | "Food budget: all used. Rs.0 left." |
+| Above 100% | "Food budget: Rs.60 over." |
+
+- Each category budget and the total budget are checked separately, so one expense can cause two warnings. Each warning names its budget.
+- Warnings appear on the budget card, and right after you save an expense that reaches 80% or 100%.
+- **A warning never stops you from saving an expense.** This also applies to cards from the chat.
+
+**"Can I afford this?"** takes a price and a category. The backend checks the category budget and the total budget with the same fixed rule:
 
 | Answer | When |
 |---|---|
@@ -129,19 +145,29 @@ Each step is built, tested and tried before the next one starts.
 | **Tight** | It fits the budget, but leaves less per day than you usually spend |
 | **No** | It costs more than what is left |
 
-- Your usual daily spending is the average of the last 30 days.
-- The card works without AI. In chat, the AI can use it and explain the answer. Changing the budget in chat also needs Confirm.
+- The stricter answer wins, and the app says which budget is the problem. Example: "No. Your Food budget has Rs.80 left. Your total budget is fine."
+- If both are a problem, it names both. If only one budget is set, it checks that one and says so. If neither is set, it asks you to set one.
+- Your usual daily spending is the average of the last 30 days. The category check uses only that category.
+- The card works without AI. In chat, the AI can use it and explain the answer. Changing a budget in chat also needs Confirm.
 - One new table for budgets, which is also added to the backup command.
 
 **Tests**
-- Exact results for each answer, including the limits between them.
-- The last day of a month, February in a leap year, no budget set, and a budget already overspent.
-- A past month keeps its old budget after you change the current one.
+- Warnings just below, at and just above 80% and 100%, for a category budget and for the total.
+- One expense that pushes both budgets over gives two warnings with the right names and amounts.
+- Going over a budget still saves the expense, from the form and from the chat.
+- Editing, deleting or moving an expense to another category or month updates the right budgets.
+- Spending starts from 0 at midnight in India on the 1st, and the limits are still there.
+- Only some categories have a budget, only the total is set, or nothing is set.
+- Exact results for Yes, Tight and No, including when the category says Yes but the total says No, and the other way round.
+- The last day of a month, February in a leap year, and a budget already overspent.
+- A past month keeps its old limits after you change the current ones.
+- Users can't see or change each other's budgets.
 - Backup and restore include budgets.
 
 **How you can try it**
-- [ ] Set a budget of 10,000 and check the amount left by hand.
-- [ ] Ask about something cheap, something costly, and something above the amount left.
+- [ ] Set Food 500, Transport 200 and a total of 1,000. Check the amounts left by hand.
+- [ ] Add Food expenses until you pass 80% and then 100%. Check both warnings, and that every expense was saved.
+- [ ] Ask about something that fits the Food budget but not the total, and check that it names the total.
 - [ ] Do the same in chat and check that the numbers match.
 
 ### 3. Statement PDF upload
@@ -157,7 +183,7 @@ Each step is built, tested and tried before the next one starts.
 - Limits: 5 MB and 50 pages. Scanned pictures of statements are not supported, and the app says so.
 - One new column for the bank reference number.
 
-**Open question: which bank or app comes first?** Each one has a different layout, so each needs its own reader. We start with one.
+**Before this step starts, ask the owner which bank or app comes first.** Each one has a different layout, so each needs its own reader. We start with one.
 
 **Tests** (only made-up statements go in the repo)
 - Every row is found with the right date and amount, and the total matches the statement's own total when it has one.
@@ -174,7 +200,7 @@ Each step is built, tested and tried before the next one starts.
 ### 4. Monthly money report
 
 **What changes**
-- A report for any month: total, change from the month before, biggest categories, biggest expenses, and budget result.
+- A report for any month: total, change from the month before, biggest categories, biggest expenses, and the result for each budget.
 - The backend works out every number. When the AI is on, it adds a short summary and one or two suggestions.
 - Without AI, the same report appears with plain sentences.
 - The current month is labelled "so far".
@@ -188,22 +214,34 @@ Each step is built, tested and tried before the next one starts.
 - [ ] Open last month's report for the demo account and compare two numbers with the dashboard.
 - [ ] Turn the AI off and check that the report still works.
 
-### 5. Explanations for unusual spending
+### 5. Better alerts for unusual spending
+
+**The ML model and scikit-learn stay.** Nothing is replaced unless the owner agrees after seeing the comparison below.
+
+**What is wrong today:** the model is told that 10% of expenses are always unusual. So it flags about 10% of normal spending, whatever you spend.
 
 **What changes**
-- Today's check flags about 10% of normal spending, whatever you spend. We replace it with a simple rule: an expense is unusual when it is far above your usual amount for that category.
-- It needs at least 5 expenses in a category before it flags anything.
-- Each alert gives its reason, such as "Rs.9,000 is about 42 times your usual Food expense of Rs.215."
-- The backend works out the reason. In chat, the AI can explain it in more detail.
-- This lets us remove two large libraries (pandas and scikit-learn), so the live app uses less memory.
+1. **Improve the model.** Flag an expense only when its score is clearly unusual, not a fixed 10%. Try comparing amounts by how many times bigger they are, and asking for more history in a category first.
+2. **Build the simple rule next to it**, for the comparison only: an expense is unusual when it is far above your usual amount for that category.
+3. **Compare three versions on the same fake data:** today's model, the improved model and the simple rule.
+
+| We measure | Why |
+|---|---|
+| Big spikes found | Missing these makes alerts useless |
+| Normal expenses flagged by mistake | Too many makes people ignore alerts |
+| Time and memory used | The live app runs on a small free server |
+
+4. **Stop and show the owner the results.** The owner chooses: the improved model, the simple rule, or both together. The live app keeps today's model until then.
+5. **Add a reason to each alert**, such as "Rs.9,000 is about 42 times your usual Food expense of Rs.215." The backend works it out, whichever version is chosen. In chat, the AI can explain it in more detail.
 
 **Tests**
-- Normal spending gives no alerts, and one big spike is flagged.
-- Too few expenses, all amounts equal, and several spikes.
+- The fake data has a fixed seed, so the comparison gives the same result every time. The data used for tuning is not the data used for the final comparison.
+- It covers steady spending, uneven spending, several spikes, too few expenses, and all amounts equal.
 - The numbers in each reason are correct, and alerts show only your own expenses.
 
 **How you can try it**
-- [ ] Open the demo account and check that only the big fake expense is flagged, with a reason that makes sense.
+- [ ] Read the comparison table and choose which version to use.
+- [ ] Open the demo account and check that the big fake expense is flagged, with a reason that makes sense.
 - [ ] Ask in chat "Why is this unusual?"
 
 ## Going live
@@ -220,21 +258,24 @@ Before turning the AI on there:
 
 ## Finished when
 - [ ] The chat can add, find, edit and delete, and nothing changes without Confirm.
-- [ ] "Can I afford this?" gives the same answer as a calculation by hand.
+- [ ] Each budget warns at 80% and 100%, and never stops an expense from being saved.
+- [ ] "Can I afford this?" gives the same answer as a calculation by hand, and names the budget that is the problem.
+- [ ] The owner has seen the ML comparison and chosen what to use.
 - [ ] A statement can be uploaded twice without creating duplicates.
 - [ ] The monthly report and alerts show correct numbers.
 - [ ] Everything except the chat works with the AI off.
 - [ ] All tests pass on the laptop, on Neon dev and on GitHub.
 
-## Questions for the owner
+## The owner's answers
 
-| # | Question | If you don't mind, we will |
+| # | Question | Answer |
 |---|---|---|
-| 1 | Which bank or app's statement comes first? | Ask again before step 3. Steps 1 and 2 don't need it |
-| 2 | Stop after each step so you can try it? | Yes, stop after each one |
-| 3 | One budget for everything, or one per category? | One for everything. Categories can come later |
-| 4 | Is 20 AI messages per day per user right? | Use 20. It can be changed in the settings |
-| 5 | Is it fine that chats are not saved? | Yes, don't save them |
+| 1 | Which bank or app's statement comes first? | Ask before step 3 |
+| 2 | Stop after each step to try it? | Yes, after every step |
+| 3 | One budget, or one per category? | Both: optional category budgets, plus a total for the month |
+| 4 | How many AI messages per day? | 20 for each user |
+| 5 | Save chats? | No |
+| 6 | Remove the ML model? | No. Improve it, compare it with the simple rule, and ask before replacing anything |
 
 ## Sources
 
