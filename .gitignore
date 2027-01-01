@@ -17,5 +17,5 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 
-# Node (needed from Phase 3)
+# Node (needed from Phase 4)
 node_modules/

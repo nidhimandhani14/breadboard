@@ -1,10 +1,10 @@
 # Phase 2 plan: put Breadboard online
 
-**Status:** steps A to F and H are built and tested. Step G (deploy) is waiting for approval.
+**Status:** finished and live. One check is left from step G: that visitors can't get around the login limit on the live site.
 
 **Goal:** Breadboard works in a phone's browser, with data stored safely online.
 
-Phase 1 (security, bug fixes and tests) is finished. Phase 3 is the Android app and Phase 4 is the AI agent.
+Phase 1 (security, bug fixes and tests) is finished. Phase 3 is the AI ([plan](phase-3-plan.md)) and Phase 4 is the Android app (APK).
 
 ## GitHub rules
 
@@ -24,18 +24,8 @@ Phase 1 (security, bug fixes and tests) is finished. Phase 3 is the Android app 
 | Database | PostgreSQL on Neon, in Singapore, starting empty |
 | Hosting | Render free plan, in Singapore |
 | Users | The owner first, then a few friends with invite codes. No open signup |
-| AI for Phase 4 | Gemini API, on a free key for now. See [Phase 4 AI rules](#phase-4-ai-rules) |
-| Adding expenses with AI (Phase 4) | One tap to confirm |
-
-### Phase 4 AI rules
-
-Nothing is built yet. These rules apply when Phase 4 starts:
-
-1. The free Gemini key is for **fake or demo expenses only**, because Google may use or review free-tier data.
-2. Switch to a paid key **before** any real expense is sent to the AI.
-3. The AI provider and model are set through environment variables, so either can change without changing code.
-4. The key stays on the backend only: in `backend/.env` and Render's settings, never in the frontend or git.
-5. Each user has a daily limit on AI requests.
+| AI (Phase 3) | Gemini API, on a free key for now. See the [Phase 3 rules](phase-3-plan.md#rules) |
+| Adding expenses with AI (Phase 3) | One tap to confirm |
 
 ## Steps
 
@@ -65,7 +55,7 @@ Nothing is built yet. These rules apply when Phase 4 starts:
 - The access token lasts 30 minutes.
 - A refresh token lasts 60 days, is replaced on each use and is stored only as a hash.
 - Logging out cancels the refresh token.
-- In Phase 3 the Android app moves these tokens to the phone's secure storage.
+- In Phase 4 the Android app moves these tokens to the phone's secure storage.
 
 ### F. Prepare for Render
 - Add a `/health` check.
@@ -108,4 +98,4 @@ Nothing is built yet. These rules apply when Phase 4 starts:
 ## Known limits
 - Render's free plan sleeps after 15 idle minutes and takes about a minute to wake.
 - Neon's free plan stores 1 GB.
-- Anomaly detection still flags about 10% of normal spending. Phase 5 fixes that.
+- Anomaly detection still flags about 10% of normal spending. Phase 3 fixes that in step 5.
