@@ -1,6 +1,6 @@
 # Phase 3 plan: add AI to Breadboard
 
-**Status:** approved by the owner on 1 January 2027, with the changes now included below. Step 1 is being built.
+**Status:** approved by the owner on 1 January 2027, with the changes now included below. Step 1 is built and waiting for the owner to try it. Step 2 has not started.
 
 **Goal:** you can talk to Breadboard to manage expenses, set budgets, import a statement, and understand your spending.
 
@@ -40,7 +40,9 @@ Checked in Google's official docs on 1 January 2027. Check again before going li
 | `gemini-3.5-flash-lite` | $0.30 | $2.50 |
 | `gemini-helium` | $1.50 | $7.50 |
 
-*Our estimate, not Google's:* one chat message costs about $0.002 on Flash-Lite, so 20 messages every day is a little over $1 a month for each user. This assumes two AI calls per message, with about 2,000 tokens sent and 200 written in each. We will measure the real numbers in step 1.
+*Measured in step 1, using Google's prices above:* one chat message needs about 2.2 AI calls, 2,500 tokens sent and 60 written. That costs about $0.001 on Flash-Lite, so 20 messages every day is about $0.55 a month for each user.
+
+The real Gemini understood 20 of our 20 sample sentences (`python tests/check_gemini.py`). On the free key, we reached Google's limit per minute at very roughly 15 to 20 AI calls. The app then asks the user to wait a minute.
 
 **How we connect:** Google's official `google-genai` library and its Interactions API, which Google recommends for new projects. That API saves conversations by default, so we turn saving off (`store=false`). We tested this with the real Gemini: tool calling works with saving off.
 
