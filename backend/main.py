@@ -11,10 +11,11 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
+import agent
 import expenses
 from config import ALLOWED_ORIGINS, FRONTEND_DIR, ONLINE
 from database import get_session
-from models import User, ExpenseInput, ExpenseOutput, RefreshRequest, SignupRequest
+from models import User, ChatRequest, ExpenseInput, ExpenseOutput, RefreshRequest, SignupRequest
 from auth import (
     check_allowed,
     clear_failures,
@@ -166,7 +167,8 @@ def get_me(current_user: User = Depends(get_current_user)):
         "id":       current_user.id,
         "name":     current_user.name,
         "email":    current_user.email,
-        "is_owner": is_owner(current_user)
+        "is_owner": is_owner(current_user),
+        "ai_available": agent.available(current_user)
     }
 
 
@@ -181,7 +183,7 @@ def invite_friend(owner: User = Depends(require_owner), session: Session = Depen
 # ─────────────────────────────────────────
 
 # The largest id the database column can hold
-ExpenseId = Annotated[int, Path(ge=1, le=2**31 - 1)]
+RowId = Annotated[int, Path(ge=1, le=2**31 - 1)]
 
 @app.post("/add-expense", response_model=ExpenseOutput)
 def add_expense(
@@ -215,7 +217,7 @@ def get_expenses(
 
 @app.put("/expense/{expense_id}", response_model=ExpenseOutput)
 def update_expense(
-    expense_id:   ExpenseId,
+    expense_id:   RowId,
     updated_data: ExpenseInput,
     current_user: User    = Depends(get_current_user),
     session:      Session = Depends(get_session)
@@ -232,7 +234,7 @@ def update_expense(
 
 @app.delete("/expense/{expense_id}")
 def delete_expense(
-    expense_id:   ExpenseId,
+    expense_id:   RowId,
     current_user: User    = Depends(get_current_user),
     session:      Session = Depends(get_session)
 ):
@@ -254,6 +256,43 @@ def get_anomalies(
     """
     flagged_ids = detect_anomalies(expenses.find(session, current_user.id))
     return {"anomaly_ids": flagged_ids}
+
+# ─────────────────────────────────────────
+# AI CHAT ROUTES
+# ─────────────────────────────────────────
+
+@app.post("/chat")
+def chat(
+    data:         ChatRequest,
+    current_user: User    = Depends(get_current_user),
+    session:      Session = Depends(get_session)
+):
+    """Answers one chat message. It can suggest changes, but never makes them."""
+    if not agent.available(current_user):
+        raise HTTPException(status_code=403, detail="The AI chat is not available for this account.")
+    user_id = current_user.id
+    agent.count_message(session, user_id)
+    return agent.chat(session, user_id, data.message, [(line.who, line.text) for line in data.history])
+
+
+@app.post("/proposals/{proposal_id}/confirm")
+def confirm_proposal(
+    proposal_id:  RowId,
+    current_user: User    = Depends(get_current_user),
+    session:      Session = Depends(get_session)
+):
+    """Makes the change that the user saw on a card. The AI is not involved."""
+    return {"message": agent.confirm(session, current_user.id, proposal_id)}
+
+
+@app.post("/proposals/{proposal_id}/cancel")
+def cancel_proposal(
+    proposal_id:  RowId,
+    current_user: User    = Depends(get_current_user),
+    session:      Session = Depends(get_session)
+):
+    agent.cancel(session, current_user.id, proposal_id)
+    return {"message": "Cancelled. Nothing was changed."}
 
 # ─────────────────────────────────────────
 # WEBSITE

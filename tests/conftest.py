@@ -29,6 +29,10 @@ os.environ["DATABASE_URL_UNPOOLED"] = test_url  # or migrations would use the ad
 os.environ["SECRET_KEY"]      = "test-only-secret-key-that-is-long-enough"
 os.environ["ALLOWED_ORIGINS"] = "https://allowed.example"
 os.environ["OWNER_EMAIL"]     = "Owner@Example.com"
+os.environ["AI_ENABLED"]      = "false"  # tests never use the real AI or the key in .env
+os.environ["AI_API_KEY"]      = ""
+for name in ("AI_PROVIDER", "AI_MODEL", "AI_KEY_IS_PAID", "AI_DAILY_LIMIT", "AI_DAILY_LIMIT_TOTAL"):
+    os.environ[name] = ""  # the defaults
 
 import pytest
 from alembic import command

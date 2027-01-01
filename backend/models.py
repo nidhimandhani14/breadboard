@@ -1,11 +1,11 @@
 import datetime as dt
 import re
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Annotated, Literal, Optional
+from typing import Annotated, List, Literal, Optional
 
 from pydantic import AfterValidator, BaseModel, StringConstraints, field_validator
 from pydantic import Field as Rule  # SQLModel has its own Field, for table columns
-from sqlalchemy import DateTime, Index, func
+from sqlalchemy import JSON, DateTime, Index, func
 from sqlmodel import Field, SQLModel
 
 # ─────────────────────────────────────────
@@ -60,6 +60,25 @@ class LoginSession(SQLModel, table=True):
     previous_hash: Optional[str] = Field(default=None, index=True)
     replaced_at:   Optional[dt.datetime] = Field(default=None, sa_type=DateTime(timezone=True))
     expires_at:    dt.datetime = Field(sa_type=DateTime(timezone=True))
+
+class Proposal(SQLModel, table=True):
+    """
+    A change the AI suggested, waiting for the user to tap Confirm.
+    The row is deleted when it is used, so it can't work twice.
+    """
+    id:         Optional[int] = Field(default=None, primary_key=True)
+    user_id:    int = Field(foreign_key="user.id", index=True)
+    action:     str  # add, edit or delete
+    expense_id: Optional[int] = None             # for edit and delete
+    before:     Optional[dict] = Field(default=None, sa_type=JSON)  # the expense when the card was made
+    after:      Optional[dict] = Field(default=None, sa_type=JSON)  # the new values
+    expires_at: dt.datetime = Field(sa_type=DateTime(timezone=True))
+
+class AiUsage(SQLModel, table=True):
+    """How many AI messages were sent on one day in India. Messages themselves are not saved."""
+    day:   dt.date = Field(primary_key=True)
+    who:   str = Field(primary_key=True)  # a user's id, or "all" for everyone together
+    count: int
 
 # ─────────────────────────────────────────
 # REQUEST SCHEMAS (validated by Pydantic)
@@ -118,6 +137,15 @@ class ExpenseOutput(BaseModel):
     description: str
     date:        dt.date
     user_id:     int
+
+class ChatLine(BaseModel):
+    who:  Literal["user", "ai"]
+    text: Annotated[str, StringConstraints(max_length=1000), NoNul]
+
+class ChatRequest(BaseModel):
+    """A message, plus the lines before it. Chats aren't saved, so the page sends them along."""
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500), NoNul]
+    history: List[ChatLine] = Rule(default=[], max_length=10)
 
 class RefreshRequest(BaseModel):
     refresh_token: str = Rule(max_length=200)

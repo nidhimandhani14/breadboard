@@ -42,3 +42,22 @@ if _database_identity(DATABASE_URL) != _database_identity(MIGRATION_DATABASE_URL
 OWNER_EMAIL = os.getenv("OWNER_EMAIL", "").strip().lower()
 
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+
+# ─────────────────────────────────────────
+# AI CHAT (off unless switched on here)
+# ─────────────────────────────────────────
+
+def _switch(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() == "true"
+
+AI_ENABLED     = _switch("AI_ENABLED")
+AI_KEY_IS_PAID = _switch("AI_KEY_IS_PAID")
+AI_PROVIDER    = os.getenv("AI_PROVIDER") or "gemini"
+AI_MODEL       = os.getenv("AI_MODEL") or "gemini-3.5-flash-lite"
+AI_API_KEY     = os.getenv("AI_API_KEY", "").strip()
+AI_DAILY_LIMIT       = int(os.getenv("AI_DAILY_LIMIT") or 20)
+AI_DAILY_LIMIT_TOTAL = int(os.getenv("AI_DAILY_LIMIT_TOTAL") or 100)
+
+# The only account that may use the AI while the key is free. demo.py creates it.
+# Nobody can own this address: .example is reserved for examples.
+DEMO_EMAIL = "demo@breadboard.example"
