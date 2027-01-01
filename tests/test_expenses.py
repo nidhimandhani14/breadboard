@@ -33,9 +33,9 @@ def test_month_filter(client, login):
     first = add(client, h, date="2026-07-01")
     last  = add(client, h, date="2026-07-31")
     add(client, h, date="2026-08-01")
-    leap  = add(client, h, date="2028-02-29")
+    leap  = add(client, h, date="2024-02-29")
     assert client.get("/expenses?month=2026-07", headers=h).json() == [first, last]
-    assert client.get("/expenses?month=2028-02", headers=h).json() == [leap]
+    assert client.get("/expenses?month=2024-02", headers=h).json() == [leap]
     assert client.get("/expenses?month=9999-12", headers=h).json() == []
     for bad in ("%25", "2026-13", "2026-00", "0000-01"):
         assert client.get(f"/expenses?month={bad}", headers=h).status_code == 422

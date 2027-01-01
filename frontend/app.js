@@ -72,8 +72,17 @@ window.onload = () => {
 };
 
 function setDefaultDate() {
-  document.getElementById("date").value = localDateString();
+  document.getElementById("date").value = todayInIndia();
+  limitDatePickers();
 }
+
+// The date pickers stop at today
+function limitDatePickers() {
+  document.getElementById("date").max = document.getElementById("editDate").max = todayInIndia();
+}
+
+// "Today" moves on if the page stays open overnight
+document.addEventListener("visibilitychange", limitDatePickers);
 
 // ─────────────────────────────────────────
 // DYNAMIC MONTH DROPDOWN (Grouped by Year)
@@ -236,6 +245,11 @@ async function addExpense() {
     return;
   }
 
+  if (isFutureDate(date)) {
+    showToast("The date can't be in the future.", true);
+    return;
+  }
+
   const response = await apiFetch("/add-expense", {
     method: "POST",
     body: JSON.stringify({ category, amount, description, date }),
@@ -366,6 +380,7 @@ function openEditModal(id) {
   document.getElementById("editAmount").value = exp.amount;
   document.getElementById("editDescription").value = exp.description;
   document.getElementById("editDate").value = exp.date;
+  limitDatePickers();
 
   document.getElementById("editModal").style.display = "flex";
 }
@@ -388,6 +403,11 @@ async function saveEditExpense() {
 
   if (amount <= 0) {
     showToast("Amount must be more than zero.", true);
+    return;
+  }
+
+  if (isFutureDate(date)) {
+    showToast("The date can't be in the future.", true);
     return;
   }
 

@@ -18,12 +18,15 @@ function csvText(value) {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
-// YYYY-MM-DD in the user's own timezone. toISOString() would use UTC,
-// which is still "yesterday" in India until 5:30 AM.
-function localDateString(date = new Date()) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day   = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
+// Today in India as YYYY-MM-DD, whatever timezone the device is set to. The server uses the same rule.
+// toISOString() gives the UTC date, so move the time ahead by 5:30 first.
+function todayInIndia(now = new Date()) {
+  return new Date(now.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+// Dates written as YYYY-MM-DD sort like text
+function isFutureDate(date, now = new Date()) {
+  return date > todayInIndia(now);
 }
 
 // Reads the error text sent by the backend, or falls back to a general message
@@ -63,5 +66,5 @@ async function refreshLogin(expiredToken) {
 
 // Lets Node load this file in tests. Browsers skip it.
 if (typeof module !== "undefined") {
-  module.exports = { escapeHtml, csvText, localDateString, refreshLogin };
+  module.exports = { escapeHtml, csvText, todayInIndia, isFutureDate, refreshLogin };
 }
