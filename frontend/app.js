@@ -68,6 +68,7 @@ window.onload = () => {
   initTheme();
   setDefaultDate();
   loadExpenses();
+  showInviteCard();
 };
 
 function setDefaultDate() {
@@ -172,6 +173,48 @@ function showToast(msg, isError = false) {
   toast.textContent = msg;
   toast.className = "toast" + (isError ? " error" : "") + " show";
   setTimeout(() => (toast.className = "toast"), 3000);
+}
+
+// ─────────────────────────────────────────
+// INVITE A FRIEND (owner only)
+// ─────────────────────────────────────────
+async function showInviteCard() {
+  const response = await apiFetch("/me");
+  if (!response || !response.ok) return;
+  if ((await response.json()).is_owner) {
+    document.getElementById("inviteCard").style.display = "block";
+  }
+}
+
+async function createInvite() {
+  const button = document.getElementById("inviteButton");
+  button.disabled = true;  // a double tap would make two codes
+  try {
+    const response = await apiFetch("/invites", { method: "POST" });
+    if (!response) return;
+    if (!response.ok) {
+      showToast(await errorDetail(response, "Could not create a code."), true);
+      return;
+    }
+    const { code, days } = await response.json();
+    document.getElementById("inviteCode").value = code;
+    document.getElementById("inviteNote").textContent =
+      `Works once, for ${days} days. Copy it now, because it can't be shown again.`;
+    document.getElementById("inviteResult").style.display = "block";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function copyInvite() {
+  const input = document.getElementById("inviteCode");
+  try {
+    await navigator.clipboard.writeText(input.value);
+    showToast("Invite code copied.");
+  } catch {
+    input.select();
+    showToast("Could not copy. The code is selected, so copy it yourself.", true);
+  }
 }
 
 // ─────────────────────────────────────────

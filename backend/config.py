@@ -38,4 +38,7 @@ if _database_identity(DATABASE_URL) != _database_identity(MIGRATION_DATABASE_URL
     # E.g. one from dev and one from production: migrations would change the wrong database
     raise RuntimeError("DATABASE_URL and DATABASE_URL_UNPOOLED point to different databases.")
 
+# The one account that can create invite codes in the app. Empty means nobody can.
+OWNER_EMAIL = os.getenv("OWNER_EMAIL", "").strip().lower()
+
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]

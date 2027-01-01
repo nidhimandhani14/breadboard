@@ -28,6 +28,7 @@ os.environ["DATABASE_URL"]    = test_url
 os.environ["DATABASE_URL_UNPOOLED"] = test_url  # or migrations would use the address in .env
 os.environ["SECRET_KEY"]      = "test-only-secret-key-that-is-long-enough"
 os.environ["ALLOWED_ORIGINS"] = "https://allowed.example"
+os.environ["OWNER_EMAIL"]     = "Owner@Example.com"
 
 import pytest
 from alembic import command

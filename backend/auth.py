@@ -8,7 +8,7 @@ from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlmodel import Session, delete, func, or_, select, update
-from config import SECRET_KEY
+from config import OWNER_EMAIL, SECRET_KEY
 from database import get_session
 from models import Invite, LoginSession, User
 
@@ -224,3 +224,12 @@ def get_current_user(
     if user is None:
         raise credentials_exception
     return user
+
+def is_owner(user: User) -> bool:
+    return bool(OWNER_EMAIL) and user.email.lower() == OWNER_EMAIL
+
+def require_owner(current_user: User = Depends(get_current_user)) -> User:
+    """Lets only the owner through. Hiding the button in the app is not enough."""
+    if not is_owner(current_user):
+        raise HTTPException(status_code=403, detail="Only the owner can do this.")
+    return current_user

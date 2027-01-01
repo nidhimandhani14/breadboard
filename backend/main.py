@@ -18,12 +18,15 @@ from auth import (
     check_allowed,
     clear_failures,
     create_access_token,
+    create_invite,
     end_session,
     find_user,
     get_current_user,
     hash_password,
+    is_owner,
     record_failure,
     replace_refresh_token,
+    require_owner,
     start_session,
     use_invite,
     verify_password,
@@ -158,7 +161,19 @@ def logout(data: RefreshRequest, session: Session = Depends(get_session)):
 @app.get("/me")
 def get_me(current_user: User = Depends(get_current_user)):
     """Returns the currently logged in user's details."""
-    return {"id": current_user.id, "name": current_user.name, "email": current_user.email}
+    return {
+        "id":       current_user.id,
+        "name":     current_user.name,
+        "email":    current_user.email,
+        "is_owner": is_owner(current_user)
+    }
+
+
+@app.post("/invites")
+def invite_friend(owner: User = Depends(require_owner), session: Session = Depends(get_session)):
+    """Creates an invite code for one friend. Owner only. The code is shown this one time."""
+    days = 7
+    return {"code": create_invite(session, days), "days": days}
 
 # ─────────────────────────────────────────
 # EXPENSE ROUTES
