@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -5,10 +7,10 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlmodel import Session, func, select
+from sqlmodel import Session, delete, func, or_, select, update
 from config import SECRET_KEY
 from database import get_session
-from models import User
+from models import Invite, LoginSession, User
 
 # ─────────────────────────────────────────
 # CONFIGURATION
@@ -16,7 +18,9 @@ from models import User
 
 # SECRET_KEY, which signs the JWT tokens, comes from .env through config.py
 ALGORITHM     = "HS256"
-TOKEN_EXPIRE_MINUTES = 60 * 24  # Token valid for 24 hours
+TOKEN_EXPIRE_MINUTES = 30
+REFRESH_DAYS         = 60  # counted again from each use
+REFRESH_GRACE_SECONDS = 60
 
 # Password hashing context — uses bcrypt algorithm
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -44,50 +48,141 @@ def verify_password(plain: str, hashed: str) -> bool:
 # ─────────────────────────────────────────
 
 def find_user(session: Session, email: str) -> Optional[User]:
-    """
-    Finds a user by email, ignoring upper/lower case.
-    An exact match wins, so accounts created before emails were
-    lowercased keep working.
-    """
-    email = email.strip()
-    exact = session.exec(select(User).where(User.email == email)).first()
-    if exact:
-        return exact
-    return session.exec(select(User).where(func.lower(User.email) == email.lower())).first()
+    """Finds a user by email, ignoring upper/lower case."""
+    email = email.strip().lower()
+    if "\0" in email:  # PostgreSQL can't search for this character
+        return None
+    return session.exec(select(User).where(func.lower(User.email) == email)).first()
 
 # ─────────────────────────────────────────
-# LOGIN RATE LIMIT
+# RATE LIMIT FOR LOGIN AND SIGNUP
 # ─────────────────────────────────────────
 
-MAX_FAILED_LOGINS    = 5
-LOGIN_WINDOW_SECONDS = 15 * 60
+MAX_FAILURES           = 5
+FAILURE_WINDOW_SECONDS = 15 * 60
 
 # (ip address, email) -> times of recent failed logins.
+# Signup uses the word "signup" in place of the email.
 # Kept in memory: enough for one server process, and resets on restart.
-_failed_logins: dict = {}
+_failures: dict = {}
 
-def check_login_allowed(ip: str, email: str):
-    """Raises 429 if this address has failed too often for this email."""
+def check_allowed(ip: str, email: str):
+    """Raises 429 if this address has failed too often."""
     now = time.monotonic()
     # Forget old failures, which also stops the dictionary growing forever
-    for key, times in list(_failed_logins.items()):
-        recent = [t for t in times if now - t < LOGIN_WINDOW_SECONDS]
+    for key, times in list(_failures.items()):
+        recent = [t for t in times if now - t < FAILURE_WINDOW_SECONDS]
         if recent:
-            _failed_logins[key] = recent
+            _failures[key] = recent
         else:
-            _failed_logins.pop(key, None)
+            _failures.pop(key, None)
 
-    if len(_failed_logins.get((ip, email.strip().lower()), [])) >= MAX_FAILED_LOGINS:
+    if len(_failures.get((ip, email.strip().lower()), [])) >= MAX_FAILURES:
         raise HTTPException(
             status_code=429,
-            detail="Too many failed logins. Please try again in 15 minutes.",
+            detail="Too many failed attempts. Please try again in 15 minutes.",
         )
 
-def record_failed_login(ip: str, email: str):
-    _failed_logins.setdefault((ip, email.strip().lower()), []).append(time.monotonic())
+def record_failure(ip: str, email: str):
+    _failures.setdefault((ip, email.strip().lower()), []).append(time.monotonic())
 
-def clear_failed_logins(ip: str, email: str):
-    _failed_logins.pop((ip, email.strip().lower()), None)
+def clear_failures(ip: str, email: str):
+    _failures.pop((ip, email.strip().lower()), None)
+
+# ─────────────────────────────────────────
+# INVITE CODES
+# ─────────────────────────────────────────
+
+CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I/L, which look alike
+
+def hash_token(value: str) -> str:
+    """For long random values only. Passwords need bcrypt, which is slow on purpose."""
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def _clean_code(code: str) -> str:
+    """Capitals, spaces and dashes don't matter when typing a code."""
+    return "".join(ch for ch in code.upper() if ch in CODE_LETTERS)
+
+def create_invite(session: Session, days: int = 7) -> str:
+    """Saves a new invite and returns its code, such as ABCD-EFGH-JKMN."""
+    code = "-".join("".join(secrets.choice(CODE_LETTERS) for _ in range(4)) for _ in range(3))
+    session.add(Invite(
+        code_hash  = hash_token(_clean_code(code)),
+        expires_at = datetime.now(timezone.utc) + timedelta(days=days),
+    ))
+    session.commit()
+    return code
+
+def use_invite(session: Session, code: str) -> bool:
+    """
+    Marks the code as used, if it is valid. Checking and marking happen in one
+    database step, so two people can't use the same code at the same moment.
+    The caller commits, so a signup that fails later doesn't waste the code.
+    """
+    now    = datetime.now(timezone.utc)
+    result = session.exec(
+        update(Invite)
+        .where(Invite.code_hash == hash_token(_clean_code(code)),
+               Invite.used_at.is_(None), Invite.expires_at > now)
+        .values(used_at=now)
+    )
+    return result.rowcount == 1
+
+# ─────────────────────────────────────────
+# REFRESH TOKENS
+# The access token lasts 30 minutes. The refresh token gets a new one,
+# so the user doesn't have to log in again.
+# ─────────────────────────────────────────
+
+def start_session(session: Session, user: User) -> str:
+    """Remembers a new login and returns its refresh token."""
+    now   = datetime.now(timezone.utc)
+    token = secrets.token_urlsafe(32)
+    session.exec(delete(LoginSession).where(LoginSession.user_id == user.id,
+                                            LoginSession.expires_at <= now))
+    session.add(LoginSession(user_id=user.id, token_hash=hash_token(token),
+                             expires_at=now + timedelta(days=REFRESH_DAYS)))
+    session.commit()
+    return token
+
+def replace_refresh_token(session: Session, token: str) -> Optional[tuple]:
+    """
+    Swaps a refresh token for a new one. Returns (user, new token), or None if it isn't valid.
+
+    The token before it still works for 60 seconds, because a phone can lose the
+    connection before the new one arrives. If it is used later than that, someone
+    may have copied it, so that login is ended.
+    """
+    now     = datetime.now(timezone.utc)
+    hashed  = hash_token(token)
+    current = LoginSession.token_hash == hashed
+    recent  = (LoginSession.previous_hash == hashed) & (
+        LoginSession.replaced_at > now - timedelta(seconds=REFRESH_GRACE_SECONDS))
+
+    login = session.exec(
+        select(LoginSession)
+        .where(or_(current, recent), LoginSession.expires_at > now)
+        .with_for_update()  # two requests at once take turns
+    ).first()
+    if login is None:
+        end_session(session, token)
+        return None
+
+    new_token = secrets.token_urlsafe(32)
+    login.previous_hash = login.token_hash
+    login.token_hash    = hash_token(new_token)
+    login.replaced_at   = now
+    login.expires_at    = now + timedelta(days=REFRESH_DAYS)
+    user = session.get(User, login.user_id)
+    session.commit()
+    return user, new_token
+
+def end_session(session: Session, token: str):
+    """Logs out the device this refresh token belongs to."""
+    hashed = hash_token(token)
+    session.exec(delete(LoginSession).where(
+        or_(LoginSession.token_hash == hashed, LoginSession.previous_hash == hashed)))
+    session.commit()
 
 # ─────────────────────────────────────────
 # JWT TOKEN UTILITIES
@@ -125,7 +220,7 @@ def get_current_user(
     except JWTError:
         raise credentials_exception
 
-    user = session.exec(select(User).where(User.email == email)).first()
+    user = find_user(session, email)
     if user is None:
         raise credentials_exception
     return user

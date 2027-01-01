@@ -31,18 +31,22 @@ function authHeaders() {
 // Returns null if the server can't be reached or the login has expired;
 // the user has already been told, so callers just stop.
 async function apiFetch(path, options = {}) {
-  let response;
+  const send = () => fetch(`${API}${path}`, { ...options, headers: authHeaders() });
   try {
-    response = await fetch(`${API}${path}`, { ...options, headers: authHeaders() });
+    const token  = localStorage.getItem("token");
+    let response = await send();
+    if (response.status === 401 && await refreshLogin(token)) {
+      response = await send();  // try once more with the new token
+    }
+    if (response.status === 401) {
+      logout();
+      return null;
+    }
+    return response;
   } catch {
     showToast("Could not reach the server. Please try again.", true);
     return null;
   }
-  if (response.status === 401) {
-    logout();
-    return null;
-  }
-  return response;
 }
 
 // ─────────────────────────────────────────
@@ -144,6 +148,17 @@ function toggleTheme() {
 // LOGOUT
 // ─────────────────────────────────────────
 function logout() {
+  const refreshToken = localStorage.getItem("refreshToken");
+  if (refreshToken) {
+    // Cancels the login on the server. keepalive lets it finish after leaving this page.
+    fetch(`${API}/logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+      keepalive: true,
+    }).catch(() => {});
+  }
+  localStorage.removeItem("refreshToken");
   localStorage.removeItem("token");
   localStorage.removeItem("userName");
   window.location.href = "auth.html";

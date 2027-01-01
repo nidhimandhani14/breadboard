@@ -1,9 +1,11 @@
 import datetime as dt
 import re
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, StringConstraints, field_validator
 from pydantic import Field as Rule  # SQLModel has its own Field, for table columns
+from sqlalchemy import DateTime, Index, func
 from sqlmodel import Field, SQLModel
 
 # ─────────────────────────────────────────
@@ -19,8 +21,11 @@ class User(SQLModel, table=True):
     """
     id:       Optional[int] = Field(default=None, primary_key=True)
     name:     str
-    email:    str = Field(unique=True, index=True)
+    email:    str
     password: str  # stores hashed password only
+
+# The database itself refuses a second account whose email differs only in capital letters
+Index("ix_user_email_lower", func.lower(User.email), unique=True)
 
 class Expense(SQLModel, table=True):
     """
@@ -29,10 +34,32 @@ class Expense(SQLModel, table=True):
     """
     id:          Optional[int] = Field(default=None, primary_key=True)
     category:    str
-    amount:      float
+    amount:      Decimal = Field(max_digits=12, decimal_places=2)  # exact, unlike float
     description: str
-    date:        str
-    user_id:     int = Field(foreign_key="user.id")  # links expense to user
+    date:        dt.date
+    user_id:     int = Field(foreign_key="user.id", index=True)  # links expense to user
+
+class Invite(SQLModel, table=True):
+    """
+    Lets one person sign up. Only a hash of the code is stored,
+    so reading the database doesn't reveal working codes.
+    """
+    id:         Optional[int] = Field(default=None, primary_key=True)
+    code_hash:  str = Field(unique=True, index=True)
+    expires_at: dt.datetime = Field(sa_type=DateTime(timezone=True))
+    used_at:    Optional[dt.datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+
+class LoginSession(SQLModel, table=True):
+    """
+    One logged-in device. Its refresh token is replaced on each use,
+    and only hashes are stored.
+    """
+    id:            Optional[int] = Field(default=None, primary_key=True)
+    user_id:       int = Field(foreign_key="user.id", index=True)
+    token_hash:    str = Field(unique=True, index=True)
+    previous_hash: Optional[str] = Field(default=None, index=True)
+    replaced_at:   Optional[dt.datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    expires_at:    dt.datetime = Field(sa_type=DateTime(timezone=True))
 
 # ─────────────────────────────────────────
 # REQUEST SCHEMAS (validated by Pydantic)
@@ -43,6 +70,14 @@ Category = Literal[
     "Electronics", "Health", "Education", "Other",
 ]
 
+def _no_nul(value: str) -> str:
+    # PostgreSQL can't store this invisible character
+    if "\0" in value:
+        raise ValueError("This text contains an invalid character.")
+    return value
+
+NoNul = AfterValidator(_no_nul)
+
 EMAIL_PATTERN = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 
 class ExpenseInput(BaseModel):
@@ -51,24 +86,33 @@ class ExpenseInput(BaseModel):
     id and user_id are left out on purpose: the server decides those.
     """
     category:    Category
-    amount:      float = Rule(ge=0.01, le=10_000_000, allow_inf_nan=False)
-    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    amount:      Decimal = Rule(ge=Decimal("0.01"), le=10_000_000, allow_inf_nan=False)
+    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200), NoNul]
     date:        dt.date
 
     @field_validator("amount")
     @classmethod
-    def round_to_paise(cls, value: float) -> float:
-        return round(value, 2)
+    def round_to_paise(cls, value: Decimal) -> Decimal:
+        return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    def to_columns(self) -> dict:
-        """The values to store. The date column is text, so the date becomes YYYY-MM-DD."""
-        return {**self.model_dump(), "date": self.date.isoformat()}
+class ExpenseOutput(BaseModel):
+    """What the API sends back. The amount is a plain number, as the charts and totals expect."""
+    id:          int
+    category:    str
+    amount:      float
+    description: str
+    date:        dt.date
+    user_id:     int
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Rule(max_length=200)
 
 class SignupRequest(BaseModel):
     """Data expected from frontend during signup."""
-    name:     Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    email:    Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=254)]
+    name:     Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), NoNul]
+    email:    Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=254), NoNul]
     password: str = Rule(min_length=6)
+    invite_code: str = Rule(max_length=50)
 
     @field_validator("email")
     @classmethod

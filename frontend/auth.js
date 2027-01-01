@@ -47,6 +47,7 @@ async function login() {
       const data = await response.json();
 
       localStorage.setItem("token", data.access_token);
+      localStorage.setItem("refreshToken", data.refresh_token);
       localStorage.setItem("userName", data.name);
 
       window.location.href = "index.html";
@@ -66,6 +67,7 @@ async function signup() {
   const name      = document.getElementById("signupName").value.trim();
   const email     = document.getElementById("signupEmail").value.trim();
   const password  = document.getElementById("signupPassword").value;
+  const invite    = document.getElementById("signupInvite").value.trim();
   const errorEl   = document.getElementById("signupError");
   const successEl = document.getElementById("signupSuccess");
 
@@ -73,7 +75,7 @@ async function signup() {
   successEl.textContent = "";
 
   // 1. Check for empty fields
-  if (!name || !email || !password) {
+  if (!name || !email || !password || !invite) {
     errorEl.textContent = "Please fill all fields.";
     return;
   }
@@ -95,7 +97,7 @@ async function signup() {
     const response = await fetch(`${API}/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, password })
+      body: JSON.stringify({ name, email, password, invite_code: invite })
     });
 
     if (response.ok) {
@@ -105,6 +107,7 @@ async function signup() {
       document.getElementById("signupName").value     = "";
       document.getElementById("signupEmail").value    = "";
       document.getElementById("signupPassword").value = "";
+      document.getElementById("signupInvite").value   = "";
 
       setTimeout(() => switchTab("login"), 1500);
     } else {
