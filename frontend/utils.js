@@ -29,6 +29,17 @@ function isFutureDate(date, now = new Date()) {
   return date > todayInIndia(now);
 }
 
+// What a chat card will do, as short lines. An edit shows each changed field as "old → new".
+function cardLines({ action, before, after }) {
+  const show = (field, value) => field === "amount" ? `Rs.${Number(value).toLocaleString("en-IN")}` : value;
+  return ["description", "amount", "category", "date"].map((field) => {
+    if (action !== "edit") return show(field, (after || before)[field]);
+    return before[field] === after[field]
+      ? show(field, after[field])
+      : `${show(field, before[field])} → ${show(field, after[field])}`;
+  });
+}
+
 // Reads the error text sent by the backend, or falls back to a general message
 async function errorDetail(response, fallback) {
   try {
@@ -66,5 +77,5 @@ async function refreshLogin(expiredToken) {
 
 // Lets Node load this file in tests. Browsers skip it.
 if (typeof module !== "undefined") {
-  module.exports = { escapeHtml, csvText, todayInIndia, isFutureDate, refreshLogin };
+  module.exports = { escapeHtml, csvText, cardLines, todayInIndia, isFutureDate, refreshLogin };
 }

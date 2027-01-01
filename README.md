@@ -40,6 +40,14 @@ python invite.py
 
 Use that code for your own account, and put the same email in `.env` as `OWNER_EMAIL`. After a restart, your dashboard shows an **Invite a Friend** button that makes codes for others.
 
+**AI chat (optional, off by default).** Put `AI_ENABLED=true` and a Gemini key as `AI_API_KEY` in `.env`, then create the demo account:
+
+```bash
+python demo.py
+```
+
+It prints an email and a new password. With a free key, the chat works only on your own computer and only for this account, which holds fake expenses. Google may read what is sent with a free key, so never type anything real. The chat only suggests changes: nothing is saved until you tap **Confirm**.
+
 **Backups** go to `BreadboardBackups` in your home folder. Keep them private:
 
 ```bash

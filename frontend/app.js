@@ -68,7 +68,7 @@ window.onload = () => {
   initTheme();
   setDefaultDate();
   loadExpenses();
-  showInviteCard();
+  showExtraCards();
 };
 
 function setDefaultDate() {
@@ -185,15 +185,103 @@ function showToast(msg, isError = false) {
 }
 
 // ─────────────────────────────────────────
-// INVITE A FRIEND (owner only)
+// CARDS THAT NOT EVERYONE SEES
 // ─────────────────────────────────────────
-async function showInviteCard() {
+async function showExtraCards() {
   const response = await apiFetch("/me");
   if (!response || !response.ok) return;
-  if ((await response.json()).is_owner) {
-    document.getElementById("inviteCard").style.display = "block";
+  const me = await response.json();
+  if (me.is_owner) document.getElementById("inviteCard").style.display = "block";
+  if (me.ai_available) document.getElementById("chatCard").style.display = "block";
+}
+
+// ─────────────────────────────────────────
+// AI CHAT
+// Everything is added as plain text, never as HTML.
+// ─────────────────────────────────────────
+let chatHistory = [];  // only in this page, so it is gone when the page closes
+
+function remember(who, text) {
+  const line = { who, text: text.slice(0, 1000) };
+  chatHistory = [...chatHistory, line].slice(-10);  // the most the server accepts
+  return line;
+}
+
+function addChatElement(tag, className, text, parent = document.getElementById("chatLog")) {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  parent.appendChild(element);
+  const log = document.getElementById("chatLog");
+  log.scrollTop = log.scrollHeight;
+  return element;
+}
+
+async function sendChat(event) {
+  event.preventDefault();
+  const input   = document.getElementById("chatInput");
+  const button  = document.getElementById("chatSend");
+  const message = input.value.trim();
+  if (!message || button.disabled) return;
+
+  button.disabled = true;  // one message at a time
+  input.value = "";
+  addChatElement("p", "chat-line user", message);
+  const waiting = addChatElement("p", "chat-line ai", "Thinking...");
+  try {
+    const response = await apiFetch("/chat", {
+      method: "POST",
+      body: JSON.stringify({ message, history: chatHistory }),
+    });
+    if (!response || !response.ok) {
+      waiting.textContent = response ? await errorDetail(response, "Something went wrong!") : "Could not reach the server.";
+      input.value = input.value || message;  // so it can be sent again
+      return;
+    }
+    const { text, facts, cards } = await response.json();
+    waiting.textContent = text;
+    // Straight from the backend, so a wrong date range is easy to notice
+    facts.filter((fact) => !text.includes(fact)).forEach((fact) => addChatElement("p", "chat-fact", fact));
+    remember("user", message);
+    remember("ai", text);
+    cards.forEach(showChatCard);
+  } finally {
+    button.disabled = false;
+    input.focus();
   }
 }
+
+function showChatCard(card) {
+  const title   = { add: "Add expense", edit: "Change expense", delete: "Delete expense" }[card.action];
+  const lines   = cardLines(card);
+  const box     = addChatElement("div", "chat-card", "");
+  addChatElement("strong", "", title, box);
+  lines.forEach((line) => addChatElement("span", "", line, box));
+  const buttons = addChatElement("div", "chat-buttons", "", box);
+  const line    = remember("ai", `Card: ${title}: ${lines.join(", ")} (waiting for Confirm)`);
+
+  const choose = async (path) => {
+    [...buttons.children].forEach((b) => (b.disabled = true));  // a double tap does nothing
+    const response = await apiFetch(`/proposals/${card.id}/${path}`, { method: "POST" });
+    if (!response) {  // no connection, so let the user try again
+      [...buttons.children].forEach((b) => (b.disabled = false));
+      return;
+    }
+    const result = response.ok ? (await response.json()).message : await errorDetail(response, "Something went wrong!");
+    buttons.textContent = result;
+    line.text = line.text.replace("waiting for Confirm", result);
+    if (response.ok && path === "confirm") {
+      isDropdownPopulated = false;
+      loadExpenses();
+    }
+  };
+  addChatElement("button", "btn-secondary chat-confirm", "Confirm", buttons).onclick = () => choose("confirm");
+  addChatElement("button", "btn-secondary", "Cancel", buttons).onclick = () => choose("cancel");
+}
+
+// ─────────────────────────────────────────
+// INVITE A FRIEND (owner only)
+// ─────────────────────────────────────────
 
 async function createInvite() {
   const button = document.getElementById("inviteButton");

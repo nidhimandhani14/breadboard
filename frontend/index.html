@@ -52,6 +52,19 @@
       </div>
     </div>
 
+    <!-- AI CHAT: shown only when the server says the AI is available -->
+    <div class="card" id="chatCard" style="display:none;">
+      <h2>Ask Breadboard</h2>
+      <div class="chat-log" id="chatLog" role="log" aria-label="Chat" tabindex="0">
+        <p class="chat-line ai">Try "I spent 250 on lunch yesterday" or "How much did I spend on food this month?"</p>
+      </div>
+      <form class="chat-form" onsubmit="sendChat(event)">
+        <input type="text" id="chatInput" class="input-field" aria-label="Your message" placeholder="Type a message" maxlength="500" autocomplete="off" />
+        <button class="btn-secondary" id="chatSend">Send</button>
+      </form>
+      <p class="chat-note">Your message and matching expenses are sent to Google's AI, and it can make mistakes. Chats disappear when you close the page.</p>
+    </div>
+
     <!-- ANOMALY ALERTS -->
     <div id="anomalySection" style="display:none;" class="card anomaly-card">
       <h2>⚠️ Sus Spending Detected</h2>
