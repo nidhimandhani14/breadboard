@@ -1,8 +1,8 @@
 // Run from the project folder with: node --test tests/utils.test.js
-process.env.TZ = "Asia/Kolkata";
+process.env.TZ = "America/New_York";  // the date must be right wherever the device is
 const test = require("node:test");
 const assert = require("node:assert");
-const { escapeHtml, csvText, localDateString, refreshLogin } = require("../frontend/utils.js");
+const { escapeHtml, csvText, todayInIndia, isFutureDate, refreshLogin } = require("../frontend/utils.js");
 
 test("HTML in a description is shown as text", () => {
   assert.strictEqual(escapeHtml(`<img src=x onerror="a('&')">`),
@@ -14,9 +14,18 @@ test("CSV keeps commas and quotes, and disarms formulas", () => {
   assert.strictEqual(csvText("=1+1"), `"'=1+1"`);
 });
 
-test("date is correct in India just after midnight", () => {
-  const twoAM = new Date("2026-07-23T20:30:00Z"); // 2:00 AM on 24 July in India
-  assert.strictEqual(localDateString(twoAM), "2026-07-24");
+test("today changes at midnight in India", () => {
+  assert.strictEqual(todayInIndia(new Date("2026-12-31T18:29:59Z")), "2026-12-31"); // 11:59:59 PM
+  assert.strictEqual(todayInIndia(new Date("2026-12-31T18:30:00Z")), "2027-01-01"); // midnight
+  assert.strictEqual(todayInIndia(new Date("2026-12-31T20:30:00Z")), "2027-01-01"); // 2:00 AM
+});
+
+test("only dates after today in India are future dates", () => {
+  const now = new Date("2026-12-31T18:31:00Z"); // 12:01 AM on 1 January in India
+  assert.strictEqual(isFutureDate("2026-12-31", now), false);
+  assert.strictEqual(isFutureDate("2027-01-01", now), false);
+  assert.strictEqual(isFutureDate("2027-01-02", now), true);
+  assert.strictEqual(isFutureDate("2027-05-08", now), true);
 });
 
 // A pretend browser: stored tokens, plus a server that gives each reply in turn

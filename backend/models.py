@@ -70,6 +70,14 @@ Category = Literal[
     "Electronics", "Health", "Education", "Other",
 ]
 
+# India is always 5:30 ahead of UTC (no summer time). A fixed offset also works on
+# Windows, where Python doesn't come with a list of time zones.
+INDIA = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+def today_in_india(now: Optional[dt.datetime] = None) -> dt.date:
+    """Render's clock is on UTC, where it is still "yesterday" until 5:30 AM in India."""
+    return (now or dt.datetime.now(dt.timezone.utc)).astimezone(INDIA).date()
+
 def _no_nul(value: str) -> str:
     # PostgreSQL can't store this invisible character
     if "\0" in value:
@@ -94,6 +102,13 @@ class ExpenseInput(BaseModel):
     @classmethod
     def round_to_paise(cls, value: Decimal) -> Decimal:
         return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    @field_validator("date")
+    @classmethod
+    def no_future_dates(cls, value: dt.date) -> dt.date:
+        if value > today_in_india():
+            raise ValueError("can't be in the future.")
+        return value
 
 class ExpenseOutput(BaseModel):
     """What the API sends back. The amount is a plain number, as the charts and totals expect."""
