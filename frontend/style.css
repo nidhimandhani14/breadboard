@@ -254,7 +254,7 @@ body.light-mode .navbar {
 }
 
 .full-width {
-  grid-column: span 2;
+  grid-column: 1 / -1;
 }
 
 .summary-grid {
@@ -473,7 +473,7 @@ tr:hover td {
 .modal-actions {
   display: flex;
   gap: 12px;
-  grid-column: span 2;
+  grid-column: 1 / -1;
   margin-top: 10px;
 }
 
@@ -494,7 +494,7 @@ tr:hover td {
   opacity: 0; 
   transform: translateY(20px);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  z-index: 999;
+  z-index: 1001;  /* above the edit form, so its messages can be seen */
 }
 
 .toast.show {
@@ -526,5 +526,12 @@ tr:hover td {
   .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .summary-card { padding: 18px; }
   .summary-card:first-child { grid-column: span 2; }
-  .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }  /* one field per row, so no text is cut off */
+  .toast { left: 14px; right: 14px; bottom: 14px; text-align: center; }
+}
+
+@media (max-width: 360px) {
+  .navbar { padding: 12px; }
+  .nav-brand { font-size: 1.3rem; }
+  .input-field, .input-select { padding: 16px 12px; }
 }
