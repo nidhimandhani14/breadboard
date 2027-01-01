@@ -9,11 +9,12 @@ from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session
 
+import expenses
 from config import ALLOWED_ORIGINS, FRONTEND_DIR, ONLINE
 from database import get_session
-from models import User, Expense, ExpenseInput, ExpenseOutput, RefreshRequest, SignupRequest
+from models import User, ExpenseInput, ExpenseOutput, RefreshRequest, SignupRequest
 from auth import (
     check_allowed,
     clear_failures,
@@ -192,8 +193,7 @@ def add_expense(
     Adds a new expense linked to the logged-in user.
     user_id is set automatically from the token.
     """
-    expense = Expense(**data.model_dump(), user_id=current_user.id)
-    session.add(expense)
+    expense = expenses.add(session, current_user.id, data)
     session.commit()
     session.refresh(expense)
     return expense
@@ -206,17 +206,11 @@ def get_expenses(
     session:      Session = Depends(get_session)
 ):
     """Returns the logged-in user's expenses, optionally filtered by month."""
-    query = select(Expense).where(Expense.user_id == current_user.id)
-    
+    start = end = None
     if month:
         year, number = map(int, month.split("-"))
-        last_day     = monthrange(year, number)[1]
-        query = query.where(Expense.date >= date(year, number, 1),
-                            Expense.date <= date(year, number, last_day))
-
-    # PostgreSQL returns rows in any order unless asked
-    expenses = session.exec(query.order_by(Expense.id)).all()
-    return expenses
+        start, end   = date(year, number, 1), date(year, number, monthrange(year, number)[1])
+    return expenses.find(session, current_user.id, start, end)
 
 
 @app.put("/expense/{expense_id}", response_model=ExpenseOutput)
@@ -229,19 +223,8 @@ def update_expense(
     """
     Updates an existing expense only if it belongs to the logged-in user.
     """
-    expense = session.get(Expense, expense_id)
-    if not expense:
-        raise HTTPException(status_code=404, detail="Expense not found.")
-    
-    # Ensure they own it before modifying
-    if expense.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized.")
-    
-    # Update fields safely
-    for column, value in updated_data.model_dump().items():
-        setattr(expense, column, value)
-
-    session.add(expense)
+    expense = expenses.get_own(session, current_user.id, expense_id)
+    expenses.update(session, expense, updated_data)
     session.commit()
     session.refresh(expense)
     return expense
@@ -256,12 +239,7 @@ def delete_expense(
     """
     Deletes an expense only if it belongs to the logged-in user.
     """
-    expense = session.get(Expense, expense_id)
-    if not expense:
-        raise HTTPException(status_code=404, detail="Expense not found.")
-    if expense.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized.")
-    session.delete(expense)
+    session.delete(expenses.get_own(session, current_user.id, expense_id))
     session.commit()
     return {"message": "Expense deleted successfully."}
 
@@ -274,10 +252,7 @@ def get_anomalies(
     """
     Runs anomaly detection only on the logged-in user's expenses.
     """
-    expenses    = session.exec(
-        select(Expense).where(Expense.user_id == current_user.id)
-    ).all()
-    flagged_ids = detect_anomalies(expenses)
+    flagged_ids = detect_anomalies(expenses.find(session, current_user.id))
     return {"anomaly_ids": flagged_ids}
 
 # ─────────────────────────────────────────
